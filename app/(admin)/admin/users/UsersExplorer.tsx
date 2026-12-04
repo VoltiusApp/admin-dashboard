@@ -18,17 +18,21 @@ import {
 import { usePresence } from "@/app/lib/use-presence";
 import { CopyButton } from "../../CopyButton";
 import { UserPanel } from "./UserPanel";
+import { BulkBar } from "./BulkBar";
 import { StatusDot } from "./StatusDot";
 import { Download, Pin, Search } from "lucide-react";
 import { formatBytes, relAge, relDay, trialStatus } from "@/app/lib/format";
 import {
   Badge,
   buttonClass,
+  CHECKBOX_CLASS,
   cx,
   Eyebrow,
   INPUT_CLASS,
   TierBadge,
 } from "@/app/components/ui";
+
+const NO_SELECTION: ReadonlySet<string> = new Set();
 
 function usePinnedUsers() {
   const [pinned, setPinned] = useState<Set<string>>(() => {
@@ -92,6 +96,9 @@ export function UsersExplorer({
     [search, tier, banned, deletedRaw, sortRaw, dir]
   );
 
+  // A bulk run pauses the list's refetch, so its targets and counter hold still.
+  const [bulkBusy, setBulkBusy] = useState(false);
+
   const usersQuery = useInfiniteQuery({
     queryKey: ["users", filters],
     queryFn: ({ pageParam }) =>
@@ -102,7 +109,7 @@ export function UsersExplorer({
       return loaded < lastPage.total ? allPages.length + 1 : undefined;
     },
     placeholderData: keepPreviousData,
-    refetchInterval: 30_000,
+    refetchInterval: bulkBusy ? false : 30_000,
     initialData: filtersEqual(filters, initialParams)
       ? { pages: [initialData], pageParams: [1] }
       : undefined,
@@ -129,6 +136,22 @@ export function UsersExplorer({
 
   const { onlineSet, count: onlineCount } = usePresence();
   const { pinned, togglePin } = usePinnedUsers();
+
+  // Selection for bulk actions. It belongs to one filter set (sorting keeps it):
+  // changing the filters starts over, derived here instead of reset in an effect.
+  const filtersKey = JSON.stringify([search, tier, banned, deletedRaw]);
+  const [selection, setSelection] = useState<{ key: string; ids: ReadonlySet<string> }>({
+    key: filtersKey,
+    ids: NO_SELECTION,
+  });
+  const selected = selection.key === filtersKey ? selection.ids : NO_SELECTION;
+  const setSelected = (ids: ReadonlySet<string>) => setSelection({ key: filtersKey, ids });
+  const toggleSelected = (id: string) => {
+    const next = new Set(selected);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setSelected(next);
+  };
 
   // Local search input state (debounced via form submit).
   const [searchInput, setSearchInput] = useState(search);
@@ -168,9 +191,43 @@ export function UsersExplorer({
   }, [rows, pinned]);
 
   const pinnedCount = sortedRows.filter((r) => pinned.has(r.id)).length;
+  // Only users still in the loaded list: a refetch can drop someone who stays ticked.
+  const selectedRows = useMemo(() => sortedRows.filter((r) => selected.has(r.id)), [sortedRows, selected]);
 
   const columns: ColumnDef<UserListRow>[] = useMemo(
     () => [
+      {
+        id: "select",
+        header: () => {
+          const count = sortedRows.filter((r) => selected.has(r.id)).length;
+          const all = count > 0 && count === sortedRows.length;
+          return (
+            <input
+              type="checkbox"
+              aria-label={all ? "Deselect all loaded users" : "Select all loaded users"}
+              checked={all}
+              // Some but not all loaded rows, e.g. after the next page came in.
+              ref={(el) => {
+                if (el) el.indeterminate = count > 0 && !all;
+              }}
+              disabled={bulkBusy}
+              onChange={() => setSelected(count > 0 ? NO_SELECTION : new Set(sortedRows.map((r) => r.id)))}
+              className={CHECKBOX_CLASS}
+            />
+          );
+        },
+        cell: (c) => (
+          <input
+            type="checkbox"
+            aria-label={`Select ${c.row.original.email}`}
+            checked={selected.has(c.row.original.id)}
+            disabled={bulkBusy}
+            onClick={(e) => e.stopPropagation()}
+            onChange={() => toggleSelected(c.row.original.id)}
+            className={CHECKBOX_CLASS}
+          />
+        ),
+      },
       {
         id: "pin",
         header: "",
@@ -338,7 +395,7 @@ export function UsersExplorer({
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [onlineSet, pinned, togglePin, sortRaw, dir]
+    [onlineSet, pinned, togglePin, sortRaw, dir, selected, sortedRows, bulkBusy]
   );
 
   const table = useReactTable({
@@ -387,6 +444,7 @@ export function UsersExplorer({
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder="Search email or @handle, then Enter"
+              disabled={bulkBusy}
               className={cx(INPUT_CLASS, "pl-9")}
             />
           </div>
@@ -394,16 +452,18 @@ export function UsersExplorer({
 
         {/* Filter chips */}
         <div className="px-5 pb-4 border-b border-line flex gap-1.5 flex-wrap">
-          <Chip active={!deletedRaw} onClick={() => updateParams({ deleted: null, page: null })}>
+          <Chip disabled={bulkBusy} active={!deletedRaw} onClick={() => updateParams({ deleted: null, page: null })}>
             Active
           </Chip>
           <Chip
+            disabled={bulkBusy}
             active={deletedRaw === "only"}
             onClick={() => updateParams({ deleted: "only", page: null })}
           >
             Pending deletion
           </Chip>
           <Chip
+            disabled={bulkBusy}
             active={banned === "true"}
             onClick={() => updateParams({ banned: banned === "true" ? null : "true", page: null })}
           >
@@ -413,6 +473,7 @@ export function UsersExplorer({
           {(["pro", "teams", "business"] as const).map((t) => (
             <Chip
               key={t}
+              disabled={bulkBusy}
               active={tier === t}
               onClick={() => updateParams({ tier: tier === t ? null : t, page: null })}
             >
@@ -420,6 +481,16 @@ export function UsersExplorer({
             </Chip>
           ))}
         </div>
+
+        {(selectedRows.length > 0 || bulkBusy) && (
+          <BulkBar
+            rows={selectedRows}
+            busy={bulkBusy}
+            onBusyChange={setBulkBusy}
+            onClear={() => setSelected(NO_SELECTION)}
+            onFailed={(ids) => setSelected(new Set(ids))}
+          />
+        )}
 
         {/* Table */}
         <div ref={scrollRef} className="flex-1 overflow-auto">
@@ -515,22 +586,25 @@ export function UsersExplorer({
 function Chip({
   active,
   onClick,
+  disabled,
   children,
 }: {
   active: boolean;
   onClick: () => void;
+  disabled?: boolean;
   children: React.ReactNode;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
+      disabled={disabled}
       aria-pressed={active}
       className={`px-3 py-1 rounded-full border text-xs transition-colors ${
         active
           ? "border-cyan-500/30 bg-cyan-500/10 text-cyan-300"
           : "border-line text-zinc-500 hover:text-white hover:border-zinc-600"
-      }`}
+      } disabled:opacity-50 disabled:pointer-events-none`}
     >
       {children}
     </button>
