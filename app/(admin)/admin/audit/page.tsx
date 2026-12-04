@@ -1,6 +1,6 @@
 import { adminFetch } from "@/app/lib/admin-api";
 import Link from "next/link";
-import { formatDateTime } from "@/app/lib/format";
+import { formatDateTime, utcDayBound } from "@/app/lib/format";
 import {
   Badge,
   buttonClass,
@@ -46,16 +46,6 @@ type Params = {
   before_id?: string;
 };
 
-/** YYYY-MM-DD from the date inputs, read as whole UTC days (the labels say so). */
-function dayBound(day: string | undefined, nextDay = false): string | undefined {
-  if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return undefined;
-  const d = new Date(`${day}T00:00:00Z`);
-  // Reject 2026-13-01 (invalid) and 2026-02-31 (rolls over into March).
-  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== day) return undefined;
-  if (nextDay) d.setUTCDate(d.getUTCDate() + 1);
-  return d.toISOString();
-}
-
 async function readJson<T>(res: Response | null): Promise<T | null> {
   if (!res?.ok) return null;
   return (res.json() as Promise<T>).catch(() => null);
@@ -70,8 +60,8 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
   if (sp.target_id) qs.set("target_id", sp.target_id);
   if (action) qs.set("action", action);
   if (admin) qs.set("admin_email", admin);
-  const from = dayBound(sp.from);
-  const to = dayBound(sp.to, true); // the "to" day is included
+  const from = utcDayBound(sp.from);
+  const to = utcDayBound(sp.to, true); // the "to" day is included
   if (from) qs.set("from", from);
   if (to) qs.set("to", to);
   if (sp.before) qs.set("before", sp.before);

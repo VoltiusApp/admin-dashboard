@@ -104,3 +104,17 @@ export function graceRemaining(deletedAt: string): { text: string; expired: bool
     expired: false,
   };
 }
+
+/**
+ * A YYYY-MM-DD from a date input as an RFC 3339 instant: the start of that UTC
+ * day, or of the next one with `nextDay` (for an inclusive "to" day). The
+ * server's DateTime<Utc> query parameters reject a bare date. Returns undefined
+ * for anything that is not a real calendar date (2026-13-01, 2026-02-31).
+ */
+export function utcDayBound(day: string | undefined, nextDay = false): string | undefined {
+  if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return undefined;
+  const d = new Date(`${day}T00:00:00Z`);
+  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== day) return undefined;
+  if (nextDay) d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString();
+}
