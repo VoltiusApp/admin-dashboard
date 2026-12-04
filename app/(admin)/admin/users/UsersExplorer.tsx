@@ -18,62 +18,21 @@ import {
 import { usePresence } from "@/app/lib/use-presence";
 import { CopyButton } from "../../CopyButton";
 import { UserPanel } from "./UserPanel";
+import { BulkBar } from "./BulkBar";
 import { StatusDot } from "./StatusDot";
+import { Download, Pin, Search } from "lucide-react";
+import { formatBytes, relAge, relDay, trialStatus } from "@/app/lib/format";
+import {
+  Badge,
+  buttonClass,
+  CHECKBOX_CLASS,
+  cx,
+  Eyebrow,
+  INPUT_CLASS,
+  TierBadge,
+} from "@/app/components/ui";
 
-const TIER_COLORS: Record<string, string> = {
-  free: "bg-gray-700 text-gray-300",
-  pro: "bg-blue-900 text-blue-300",
-  teams: "bg-purple-900 text-purple-300",
-  business: "bg-green-900 text-green-300",
-};
-
-function formatBytes(b: number): string {
-  if (!b) return "0";
-  const kb = b / 1024;
-  if (kb < 1024) return `${kb.toFixed(0)}K`;
-  return `${(kb / 1024).toFixed(1)}M`;
-}
-
-function relDate(iso: string): string {
-  const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
-  if (days === 0) return "today";
-  if (days === 1) return "1d";
-  if (days < 30) return `${days}d`;
-  if (days < 365) return `${Math.floor(days / 30)}mo`;
-  return `${Math.floor(days / 365)}y`;
-}
-
-/**
- * `last_seen_on` is a calendar date (YYYY-MM-DD), not an instant — parsing it
- * with `new Date()` yields UTC midnight, which `relDate` would then measure
- * against local now and report as a day older west of UTC. Compare whole days
- * instead. Returns null for a never-seen account: absent data, not "0 days ago".
- */
-function relDay(day: string | null): { text: string; days: number } | null {
-  if (!day) return null;
-  const [y, m, d] = day.split("-").map(Number);
-  const days = Math.round(
-    (Date.UTC(new Date().getFullYear(), new Date().getMonth(), new Date().getDate()) -
-      Date.UTC(y, m - 1, d)) /
-      86_400_000
-  );
-  if (days <= 0) return { text: "today", days: 0 };
-  if (days === 1) return { text: "1d", days };
-  if (days < 30) return { text: `${days}d`, days };
-  if (days < 365) return { text: `${Math.floor(days / 30)}mo`, days };
-  return { text: `${Math.floor(days / 365)}y`, days };
-}
-
-function trialLabel(iso: string | null): {
-  text: string;
-  urgent: boolean;
-} | null {
-  if (!iso) return null;
-  const days = Math.ceil((new Date(iso).getTime() - Date.now()) / 86_400_000);
-  if (days <= 0) return { text: "exp", urgent: true };
-  if (days <= 3) return { text: `${days}d`, urgent: true };
-  return { text: `${days}d`, urgent: false };
-}
+const NO_SELECTION: ReadonlySet<string> = new Set();
 
 function usePinnedUsers() {
   const [pinned, setPinned] = useState<Set<string>>(() => {
@@ -137,6 +96,9 @@ export function UsersExplorer({
     [search, tier, banned, deletedRaw, sortRaw, dir]
   );
 
+  // A bulk run pauses the list's refetch, so its targets and counter hold still.
+  const [bulkBusy, setBulkBusy] = useState(false);
+
   const usersQuery = useInfiniteQuery({
     queryKey: ["users", filters],
     queryFn: ({ pageParam }) =>
@@ -147,7 +109,7 @@ export function UsersExplorer({
       return loaded < lastPage.total ? allPages.length + 1 : undefined;
     },
     placeholderData: keepPreviousData,
-    refetchInterval: 30_000,
+    refetchInterval: bulkBusy ? false : 30_000,
     initialData: filtersEqual(filters, initialParams)
       ? { pages: [initialData], pageParams: [1] }
       : undefined,
@@ -174,6 +136,22 @@ export function UsersExplorer({
 
   const { onlineSet, count: onlineCount } = usePresence();
   const { pinned, togglePin } = usePinnedUsers();
+
+  // Selection for bulk actions. It belongs to one filter set (sorting keeps it):
+  // changing the filters starts over, derived here instead of reset in an effect.
+  const filtersKey = JSON.stringify([search, tier, banned, deletedRaw]);
+  const [selection, setSelection] = useState<{ key: string; ids: ReadonlySet<string> }>({
+    key: filtersKey,
+    ids: NO_SELECTION,
+  });
+  const selected = selection.key === filtersKey ? selection.ids : NO_SELECTION;
+  const setSelected = (ids: ReadonlySet<string>) => setSelection({ key: filtersKey, ids });
+  const toggleSelected = (id: string) => {
+    const next = new Set(selected);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setSelected(next);
+  };
 
   // Local search input state (debounced via form submit).
   const [searchInput, setSearchInput] = useState(search);
@@ -213,9 +191,43 @@ export function UsersExplorer({
   }, [rows, pinned]);
 
   const pinnedCount = sortedRows.filter((r) => pinned.has(r.id)).length;
+  // Only users still in the loaded list: a refetch can drop someone who stays ticked.
+  const selectedRows = useMemo(() => sortedRows.filter((r) => selected.has(r.id)), [sortedRows, selected]);
 
   const columns: ColumnDef<UserListRow>[] = useMemo(
     () => [
+      {
+        id: "select",
+        header: () => {
+          const count = sortedRows.filter((r) => selected.has(r.id)).length;
+          const all = count > 0 && count === sortedRows.length;
+          return (
+            <input
+              type="checkbox"
+              aria-label={all ? "Deselect all loaded users" : "Select all loaded users"}
+              checked={all}
+              // Some but not all loaded rows, e.g. after the next page came in.
+              ref={(el) => {
+                if (el) el.indeterminate = count > 0 && !all;
+              }}
+              disabled={bulkBusy}
+              onChange={() => setSelected(count > 0 ? NO_SELECTION : new Set(sortedRows.map((r) => r.id)))}
+              className={CHECKBOX_CLASS}
+            />
+          );
+        },
+        cell: (c) => (
+          <input
+            type="checkbox"
+            aria-label={`Select ${c.row.original.email}`}
+            checked={selected.has(c.row.original.id)}
+            disabled={bulkBusy}
+            onClick={(e) => e.stopPropagation()}
+            onChange={() => toggleSelected(c.row.original.id)}
+            className={CHECKBOX_CLASS}
+          />
+        ),
+      },
       {
         id: "pin",
         header: "",
@@ -229,11 +241,10 @@ export function UsersExplorer({
                 togglePin(c.row.original.id);
               }}
               title={isPinned ? "Unpin" : "Pin to top"}
-              className={`transition-opacity ${isPinned ? "text-amber-400" : "text-gray-700 hover:text-gray-400 opacity-0 group-hover:opacity-100"}`}
+              className={`transition-opacity ${isPinned ? "text-cyan-400" : "text-zinc-600 hover:text-zinc-300 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"}`}
+              aria-label={isPinned ? "Unpin" : "Pin to top"}
             >
-              <svg width="10" height="10" viewBox="0 0 16 16" fill="currentColor">
-                <path d="M9.828.722a.5.5 0 0 1 .354.146l4.95 4.95a.5.5 0 0 1 0 .707c-.48.48-1.072.588-1.503.588-.177 0-.335-.018-.46-.039l-3.134 3.134a6 6 0 0 1 .16 1.013c.046.702-.032 1.687-.72 2.375a.5.5 0 0 1-.707 0l-2.829-2.828-3.182 3.182c-.195.195-1.219.902-1.414.707s.512-1.22.707-1.414l3.182-3.182-2.828-2.829a.5.5 0 0 1 0-.707c.688-.688 1.673-.767 2.375-.72a6 6 0 0 1 1.013.16l3.134-3.133a3 3 0 0 1-.04-.461c0-.43.108-1.022.589-1.503a.5.5 0 0 1 .353-.146"/>
-              </svg>
+              <Pin className={`size-3.5 ${isPinned ? "fill-current" : ""}`} aria-hidden />
             </button>
           );
         },
@@ -247,9 +258,9 @@ export function UsersExplorer({
             <div className="flex items-center justify-center w-3">
               {online ? (
                 <StatusDot
-                  color="#22c55e"
+                  
                   size={7}
-                  title="Online — active sync connection"
+                  title="Online, active sync connection"
                 />
               ) : null}
             </div>
@@ -262,16 +273,12 @@ export function UsersExplorer({
         cell: (c) => {
           const u = c.row.original;
           return (
-            <div className="min-w-0">
+            <div className="min-w-0 max-w-[220px]">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="truncate text-white">{u.email}</span>
-                {u.is_admin && (
-                  <span className="text-[10px] text-yellow-500 shrink-0">
-                    admin
-                  </span>
-                )}
+                {u.is_admin && <Badge tone="amber">admin</Badge>}
               </div>
-              <div className="flex items-center gap-1 min-w-0 text-[10px] text-gray-500">
+              <div className="flex items-center gap-1 min-w-0 text-xs text-zinc-500">
                 <span className="truncate font-mono">@{u.handle}</span>
                 <CopyButton value={u.handle} label="handle" />
               </div>
@@ -283,22 +290,18 @@ export function UsersExplorer({
         accessorKey: "subscription_tier",
         header: "Tier",
         cell: (c) => (
-          <span
-            className={`text-[10px] px-1.5 py-0.5 rounded ${TIER_COLORS[c.row.original.subscription_tier] ?? "bg-gray-700 text-gray-300"}`}
-          >
-            {c.row.original.subscription_tier}
-          </span>
+          <TierBadge tier={c.row.original.subscription_tier} />
         ),
       },
       {
         id: "trial",
         header: "Trial",
         cell: (c) => {
-          const t = trialLabel(c.row.original.trial_ends_at);
-          if (!t) return <span className="text-gray-700">—</span>;
+          const t = trialStatus(c.row.original.trial_ends_at);
+          if (!t) return <span className="text-zinc-700">—</span>;
           return (
-            <span className={t.urgent ? "text-red-400" : "text-gray-400"}>
-              {t.text}
+            <span className={t.urgent ? "text-red-300" : "text-zinc-400"}>
+              {t.expired ? "exp" : `${t.days}d`}
             </span>
           );
         },
@@ -307,7 +310,7 @@ export function UsersExplorer({
         accessorKey: "total_blob_bytes",
         header: "Blob",
         cell: (c) => (
-          <span className="text-gray-500">
+          <span className="text-zinc-500 tabular-nums">
             {formatBytes(c.row.original.total_blob_bytes)}
           </span>
         ),
@@ -316,7 +319,7 @@ export function UsersExplorer({
         accessorKey: "device_count",
         header: "Dev",
         cell: (c) => (
-          <span className="text-gray-500">
+          <span className="text-zinc-500 tabular-nums">
             {c.row.original.device_count ?? 0}
           </span>
         ),
@@ -327,7 +330,7 @@ export function UsersExplorer({
           <button
             type="button"
             onClick={cycleSeenSort}
-            className="uppercase tracking-wider hover:text-gray-300 flex items-center gap-1"
+            className="uppercase tracking-widest hover:text-zinc-300 flex items-center gap-1"
             title={
               !sortRaw
                 ? "Sort by last seen (oldest first)"
@@ -337,7 +340,7 @@ export function UsersExplorer({
             }
           >
             Seen
-            <span className="text-gray-500">
+            <span className="text-cyan-400">
               {sortRaw ? (dir === "asc" ? "\u2191" : "\u2193") : ""}
             </span>
           </button>
@@ -347,8 +350,8 @@ export function UsersExplorer({
           if (!seen) {
             return (
               <span
-                className="text-gray-700"
-                title="Not seen since activity tracking shipped — unknown, not inactive"
+                className="text-zinc-700"
+                title="Not seen since activity tracking shipped: unknown, not inactive"
               >
                 —
               </span>
@@ -357,10 +360,10 @@ export function UsersExplorer({
           // Dim past 90 days, flag past a year: a candidate stale account.
           const tone =
             seen.days >= 365
-              ? "text-red-400"
+              ? "text-red-300"
               : seen.days >= 90
-                ? "text-yellow-600"
-                : "text-gray-500";
+                ? "text-amber-300/80"
+                : "text-zinc-500";
           return (
             <span className={tone} title={c.row.original.last_seen_on ?? undefined}>
               {seen.text}
@@ -372,8 +375,8 @@ export function UsersExplorer({
         accessorKey: "created_at",
         header: "Age",
         cell: (c) => (
-          <span className="text-gray-600">
-            {relDate(c.row.original.created_at)}
+          <span className="text-zinc-600">
+            {relAge(c.row.original.created_at)}
           </span>
         ),
       },
@@ -384,23 +387,15 @@ export function UsersExplorer({
           const u = c.row.original;
           return (
             <div className="flex gap-1">
-              {u.deleted_at && (
-                <span className="text-[10px] bg-red-950 border border-red-900 text-red-200 px-1.5 rounded">
-                  del
-                </span>
-              )}
-              {u.is_banned && (
-                <span className="text-[10px] bg-red-900 text-red-300 px-1.5 rounded">
-                  ban
-                </span>
-              )}
+              {u.deleted_at && <Badge tone="red">del</Badge>}
+              {u.is_banned && <Badge tone="red">ban</Badge>}
             </div>
           );
         },
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [onlineSet, pinned, togglePin, sortRaw, dir]
+    [onlineSet, pinned, togglePin, sortRaw, dir, selected, sortedRows, bulkBusy]
   );
 
   const table = useReactTable({
@@ -410,118 +405,103 @@ export function UsersExplorer({
   });
 
   return (
-    <div className="h-screen grid grid-cols-1 xl:grid-cols-[minmax(0,560px)_1fr]">
+    <div className="h-full grid grid-cols-1 xl:grid-cols-[minmax(0,660px)_1fr]">
       {/* LEFT: list */}
-      <div className="flex flex-col border-r border-gray-800 min-h-0">
+      <div className="flex flex-col border-r border-line min-h-0 bg-canvas/40">
         {/* Header */}
-        <div className="px-4 py-3 border-b border-gray-800 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+        <div className="px-5 pt-6 pb-4 flex items-end justify-between gap-3">
+          <div className="min-w-0">
+            <Eyebrow className="mb-2">users</Eyebrow>
             <div className="flex items-baseline gap-2">
-              <h1 className="text-sm font-bold text-white">Users</h1>
-              <span className="text-xs text-gray-600">({total})</span>
-              {usersQuery.isFetching && (
-                <span className="text-[10px] text-gray-600">syncing…</span>
-              )}
+              <h1 className="text-2xl font-semibold text-white tracking-tight">Users</h1>
+              <span className="text-sm text-zinc-500 tabular-nums">{total.toLocaleString()}</span>
             </div>
-            <div
-              className="flex items-center gap-1.5 text-[10px] text-gray-500"
-              title="Live sync subscribers"
-            >
-              <StatusDot color="#22c55e" size={6} />
-              <span>{onlineCount} online</span>
+            <div className="flex items-center gap-3 mt-1.5 text-xs text-zinc-500">
+              <span className="flex items-center gap-1.5" title="Live sync subscribers">
+                <StatusDot size={6} />
+                {onlineCount} online
+              </span>
+              {usersQuery.isFetching && <span className="text-zinc-600">syncing…</span>}
             </div>
           </div>
-          <a
-            href="/api/admin/users/export"
-            className="text-[10px] text-gray-500 hover:text-white border border-gray-800 hover:border-gray-600 px-2 py-1 rounded"
-          >
-            Export CSV
+          <a href="/api/admin/users/export" className={buttonClass("secondary", "sm")}>
+            <Download className="size-3.5" aria-hidden />
+            CSV
           </a>
         </div>
 
+        {/* Search */}
+        <form
+          className="px-5 pb-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            updateParams({ search: searchInput || null, page: null });
+          }}
+        >
+          <div className="relative">
+            <Search className="size-4 text-zinc-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden />
+            <input
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Search email or @handle, then Enter"
+              disabled={bulkBusy}
+              className={cx(INPUT_CLASS, "pl-9")}
+            />
+          </div>
+        </form>
+
         {/* Filter chips */}
-        <div className="px-4 py-2 border-b border-gray-800 flex gap-1.5 flex-wrap text-[10px]">
-          <Chip
-            active={!deletedRaw}
-            onClick={() => updateParams({ deleted: null, page: null })}
-          >
+        <div className="px-5 pb-4 border-b border-line flex gap-1.5 flex-wrap">
+          <Chip disabled={bulkBusy} active={!deletedRaw} onClick={() => updateParams({ deleted: null, page: null })}>
             Active
           </Chip>
           <Chip
+            disabled={bulkBusy}
             active={deletedRaw === "only"}
             onClick={() => updateParams({ deleted: "only", page: null })}
           >
             Pending deletion
           </Chip>
           <Chip
+            disabled={bulkBusy}
             active={banned === "true"}
-            onClick={() =>
-              updateParams({
-                banned: banned === "true" ? null : "true",
-                page: null,
-              })
-            }
+            onClick={() => updateParams({ banned: banned === "true" ? null : "true", page: null })}
           >
             Banned
           </Chip>
-          <Chip
-            active={tier === "pro"}
-            onClick={() =>
-              updateParams({ tier: tier === "pro" ? null : "pro", page: null })
-            }
-          >
-            Pro
-          </Chip>
-          <Chip
-            active={tier === "teams"}
-            onClick={() =>
-              updateParams({
-                tier: tier === "teams" ? null : "teams",
-                page: null,
-              })
-            }
-          >
-            Teams
-          </Chip>
-          <Chip
-            active={tier === "business"}
-            onClick={() =>
-              updateParams({
-                tier: tier === "business" ? null : "business",
-                page: null,
-              })
-            }
-          >
-            Business
-          </Chip>
+          <span aria-hidden className="w-px bg-line mx-1" />
+          {(["pro", "teams", "business"] as const).map((t) => (
+            <Chip
+              key={t}
+              disabled={bulkBusy}
+              active={tier === t}
+              onClick={() => updateParams({ tier: tier === t ? null : t, page: null })}
+            >
+              {t[0].toUpperCase() + t.slice(1)}
+            </Chip>
+          ))}
         </div>
 
-        {/* Search */}
-        <form
-          className="px-4 py-2 border-b border-gray-800"
-          onSubmit={(e) => {
-            e.preventDefault();
-            updateParams({ search: searchInput || null, page: null });
-          }}
-        >
-          <input
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search email or @handle… (enter)"
-            className="w-full bg-gray-950 border border-gray-800 rounded px-2.5 py-1.5 text-xs text-white placeholder-gray-700 focus:outline-none focus:border-gray-600"
+        {(selectedRows.length > 0 || bulkBusy) && (
+          <BulkBar
+            rows={selectedRows}
+            busy={bulkBusy}
+            onBusyChange={setBulkBusy}
+            onClear={() => setSelected(NO_SELECTION)}
+            onFailed={(ids) => setSelected(new Set(ids))}
           />
-        </form>
+        )}
 
         {/* Table */}
         <div ref={scrollRef} className="flex-1 overflow-auto">
-          <table className="w-full text-xs">
-            <thead className="sticky top-0 bg-gray-950 z-10">
+          <table className="w-full text-[13px]">
+            <thead className="sticky top-0 bg-canvas/95 backdrop-blur z-10">
               {table.getHeaderGroups().map((hg) => (
-                <tr key={hg.id} className="border-b border-gray-800">
+                <tr key={hg.id} className="border-b border-line">
                   {hg.headers.map((h) => (
                     <th
                       key={h.id}
-                      className="text-left text-[10px] text-gray-600 font-normal px-3 py-2 uppercase tracking-wider"
+                      className="text-left text-[11px] text-zinc-500 font-medium px-3 py-2.5 uppercase tracking-widest whitespace-nowrap"
                     >
                       {flexRender(h.column.columnDef.header, h.getContext())}
                     </th>
@@ -534,7 +514,7 @@ export function UsersExplorer({
                 <tr>
                   <td
                     colSpan={columns.length}
-                    className="text-center text-xs text-gray-600 py-8"
+                    className="text-center text-sm text-zinc-600 py-10"
                   >
                     No users match these filters.
                   </td>
@@ -549,26 +529,22 @@ export function UsersExplorer({
                   <>
                     {showSeparator && (
                       <tr key="separator">
-                        <td colSpan={columns.length} className="px-3 py-1 bg-gray-950">
-                          <div className="border-t border-gray-800" />
+                        <td colSpan={columns.length} className="px-3 py-1">
+                          <div className="border-t border-line-strong" />
                         </td>
                       </tr>
                     )}
                     <tr
                       key={u.id}
                       onClick={() => selectUser(u.id)}
-                      className={`group cursor-pointer border-b transition ${
-                        isPinned ? "border-amber-950/60" : "border-gray-900"
-                      } ${
-                        isSelected
-                          ? "bg-gray-800/80"
-                          : "hover:bg-gray-900/60"
+                      className={`group cursor-pointer border-b border-line transition-colors ${
+                        isSelected ? "bg-cyan-500/[0.07]" : "hover:bg-raised/70"
                       } ${u.deleted_at ? "opacity-60" : ""}`}
                     >
                       {row.getVisibleCells().map((cell, ci) => (
                         <td
                           key={cell.id}
-                          className={`px-3 py-1.5 ${ci === 0 && isPinned ? "border-l-2 border-amber-500/60" : ""}`}
+                          className={`px-3 py-2 ${cell.column.id === "email" ? "" : "whitespace-nowrap"} ${ci === 0 ? (isSelected ? "border-l-2 border-cyan-400" : isPinned ? "border-l-2 border-cyan-500/30" : "border-l-2 border-transparent") : ""}`}
                         >
                           {flexRender(
                             cell.column.columnDef.cell,
@@ -587,7 +563,7 @@ export function UsersExplorer({
         </div>
 
         {/* Status */}
-        <div className="px-4 py-2 border-t border-gray-800 flex items-center justify-between text-[10px] text-gray-500">
+        <div className="px-5 py-2.5 border-t border-line flex items-center justify-between text-xs text-zinc-500 tabular-nums">
           <div>
             {rows.length} of {total} loaded
           </div>
@@ -596,7 +572,7 @@ export function UsersExplorer({
       </div>
 
       {/* RIGHT: detail */}
-      <div className="min-h-0 overflow-hidden bg-gray-950">
+      <div className="min-h-0 overflow-hidden bg-surface/40">
         {selectedId ? (
           <UserPanel key={selectedId} id={selectedId} />
         ) : (
@@ -610,21 +586,25 @@ export function UsersExplorer({
 function Chip({
   active,
   onClick,
+  disabled,
   children,
 }: {
   active: boolean;
   onClick: () => void;
+  disabled?: boolean;
   children: React.ReactNode;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`px-2 py-0.5 rounded border transition ${
+      disabled={disabled}
+      aria-pressed={active}
+      className={`px-3 py-1 rounded-full border text-xs transition-colors ${
         active
-          ? "bg-gray-700 border-gray-600 text-white"
-          : "bg-gray-900 border-gray-800 text-gray-500 hover:text-white hover:border-gray-700"
-      }`}
+          ? "border-cyan-500/30 bg-cyan-500/10 text-cyan-300"
+          : "border-line text-zinc-500 hover:text-white hover:border-zinc-600"
+      } disabled:opacity-50 disabled:pointer-events-none`}
     >
       {children}
     </button>
@@ -634,13 +614,13 @@ function Chip({
 function EmptyDetail({ count }: { count: number }) {
   return (
     <div className="h-full flex items-center justify-center p-6">
-      <div className="text-center text-xs text-gray-600 max-w-xs">
-        <div className="text-3xl text-gray-800 mb-3">←</div>
-        <div>
+      <div className="text-center max-w-xs">
+        <Eyebrow className="mb-2">details</Eyebrow>
+        <p className="text-sm text-zinc-500">
           {count === 0
             ? "No users to select."
-            : "Pick a user from the list to see their details and take action."}
-        </div>
+            : "Pick an account from the list to see its details and act on it."}
+        </p>
       </div>
     </div>
   );

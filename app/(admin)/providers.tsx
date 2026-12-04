@@ -41,11 +41,11 @@ export function Providers({ children }: { children: React.ReactNode }) {
         position="bottom-right"
         toastOptions={{
           style: {
-            background: "#0a0a0a",
-            border: "1px solid #262626",
-            color: "#e5e5e5",
-            fontFamily:
-              "var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace",
+            background: "#111118",
+            border: "1px solid #1e1e2e",
+            borderRadius: "14px",
+            color: "#f0f0f5",
+            fontFamily: "var(--font-geist-sans), system-ui, sans-serif",
             fontSize: "13px",
           },
         }}
