@@ -13,6 +13,7 @@ import {
 import { SeatField } from "./SeatField";
 import { DangerZone } from "./DangerZone";
 import { HandleForm } from "./HandleForm";
+import { TwoFactorSection } from "./TwoFactorSection";
 import { CopyButton } from "../../../CopyButton";
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { formatBytes, formatDate, formatDateTime } from "@/app/lib/format";
@@ -69,6 +70,8 @@ interface UserDetail {
   email_verified?: boolean;
   email_verified_at?: string | null;
   email_undeliverable_at?: string | null;
+  // Absent from servers that predate two-factor sign-in.
+  two_factor_enabled?: boolean;
 }
 
 interface Device {
@@ -391,6 +394,12 @@ export default async function UserDetailPage({
           </form>
         )}
       </Section>
+
+      {user.two_factor_enabled !== undefined && (
+        <Section title="two-factor authentication">
+          <TwoFactorSection userId={user.id} enabled={user.two_factor_enabled} />
+        </Section>
+      )}
 
       <Section title="feature flags">
         <div className="divide-y divide-line">

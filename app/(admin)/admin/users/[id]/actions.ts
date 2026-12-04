@@ -5,9 +5,12 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 // Throws so a rejected change reaches the error boundary instead of looking saved.
-async function mutateUser(userId: string, path: string, init: RequestInit) {
+// `alsoOk` lists statuses that already mean the change is in place.
+async function mutateUser(userId: string, path: string, init: RequestInit, alsoOk: number[] = []) {
   const res = await adminFetch(`/v1/admin/users/${userId}${path}`, init);
-  if (!res.ok) throw new Error(`${init.method} /v1/admin/users/${userId}${path} failed: ${res.status}`);
+  if (!res.ok && !alsoOk.includes(res.status)) {
+    throw new Error(`${init.method} /v1/admin/users/${userId}${path} failed: ${res.status}`);
+  }
   revalidatePath(`/admin/users/${userId}`);
 }
 
@@ -61,6 +64,11 @@ export async function banUserAction(userId: string, formData: FormData) {
 
 export async function unbanUserAction(userId: string) {
   await mutateUser(userId, "/unban", { method: "POST" });
+}
+
+export async function clearTwoFactorAction(userId: string) {
+  // 404: no second factor is set any more, e.g. another admin cleared it first.
+  await mutateUser(userId, "/2fa/clear", { method: "POST" }, [404]);
 }
 
 export async function clearTrialAction(userId: string) {
