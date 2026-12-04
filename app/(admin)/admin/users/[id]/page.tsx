@@ -104,6 +104,8 @@ interface AuditEntry {
   created_at: string;
 }
 
+// Flags the dashboard always offers. The server stores any flag name, but no
+// server code reads user_feature_flags yet, so none of them has an effect.
 const KNOWN_FLAGS = ["unlimited_devices", "skip_rate_limit"];
 
 export default async function UserDetailPage({
@@ -140,6 +142,8 @@ export default async function UserDetailPage({
   const audit: AuditEntry[] = auditRes.ok ? await auditRes.json() : [];
 
   const flagMap = Object.fromEntries(flags.map((f) => [f.flag, f]));
+  // Known flags first, then anything else stored for this user (set through the API directly).
+  const flagNames = [...KNOWN_FLAGS, ...flags.map((f) => f.flag).filter((f) => !KNOWN_FLAGS.includes(f))];
   const totalBlob = devices.reduce((s, d) => s + d.size_bytes, 0);
 
   const patchUser = patchUserAction.bind(null, id);
@@ -401,9 +405,24 @@ export default async function UserDetailPage({
         </Section>
       )}
 
-      <Section title="feature flags">
+      <Section
+        title="feature flags"
+        right={
+          <Badge tone="amber" title="The server stores these flags but does not read them">
+            not enforced
+          </Badge>
+        }
+      >
+        {!flagsRes.ok ? (
+          <EmptyState>Flags could not be loaded from this server ({flagsRes.status}).</EmptyState>
+        ) : (
+        <>
+        <p className="text-sm text-zinc-500 mb-4">
+          The server stores these flags but no server code reads them yet, so switching one
+          changes nothing for this user. The switches only record a value.
+        </p>
         <div className="divide-y divide-line">
-          {KNOWN_FLAGS.map((flag) => {
+          {flagNames.map((flag) => {
             const current = flagMap[flag];
             const enabled = current?.enabled ?? false;
             return (
@@ -427,9 +446,10 @@ export default async function UserDetailPage({
                       }`}
                     >
                       <span
-                        className={`inline-block size-4 rounded-full bg-white transition-transform ${
-                          enabled ? "translate-x-6" : "translate-x-1 bg-zinc-400!"
-                        }`}
+                        className={cx(
+                          "inline-block size-4 rounded-full transition-transform",
+                          enabled ? "translate-x-6 bg-white" : "translate-x-1 bg-zinc-400"
+                        )}
                       />
                     </button>
                   </form>
@@ -437,12 +457,18 @@ export default async function UserDetailPage({
               >
                 <span className="font-mono text-xs text-zinc-400">
                   {flag}
-                  {current && <span className="text-zinc-600 ml-2">set {formatDate(current.set_at)}</span>}
+                  {current && (
+                    <span className="text-zinc-600 ml-2">
+                      {current.enabled ? "on" : "off"} since {formatDate(current.set_at)} by {current.set_by}
+                    </span>
+                  )}
                 </span>
               </Row>
             );
           })}
         </div>
+        </>
+        )}
       </Section>
 
       <Section

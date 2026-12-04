@@ -89,7 +89,8 @@ export async function setFlagAction(
   flag: string,
   enabled: boolean
 ) {
-  await mutateUser(userId, `/flags/${flag}`, { method: "PUT", body: JSON.stringify({ enabled }) });
+  // Stored flag names are free text, so a "/" or "?" must not change the path.
+  await mutateUser(userId, `/flags/${encodeURIComponent(flag)}`, { method: "PUT", body: JSON.stringify({ enabled }) });
 }
 
 export type DeleteResult =

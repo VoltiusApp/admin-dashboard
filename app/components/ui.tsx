@@ -171,7 +171,7 @@ export function Row({
   return (
     <div className="py-3.5 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div className="min-w-0">
-        <p className={`${CAPTION_CLASS} mb-1`}>{label}</p>
+        <p className={`${CAPTION_CLASS} mb-1 break-all`}>{label}</p>
         <div className="text-sm text-white break-words">{children}</div>
       </div>
       {actions && <div className="flex items-center gap-2 shrink-0 flex-wrap">{actions}</div>}
