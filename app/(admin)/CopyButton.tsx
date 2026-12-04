@@ -29,10 +29,10 @@ export function CopyButton({
   const what = label ?? value;
   const tone =
     status === "ok"
-      ? "text-green-400"
+      ? "text-emerald-400"
       : status === "err"
         ? "text-red-400"
-        : "text-gray-600 hover:text-gray-300";
+        : "text-zinc-600 hover:text-zinc-300";
 
   return (
     <button
