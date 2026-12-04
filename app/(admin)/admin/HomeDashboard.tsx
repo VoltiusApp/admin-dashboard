@@ -14,27 +14,46 @@ import {
   YAxis,
 } from "recharts";
 import Link from "next/link";
+import { ArrowUpRight, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import {
   adminApi,
-  type LsMetrics,
   type LsRecentOrder,
   type LsSummaryResponse,
   type OverviewResponse,
 } from "@/app/lib/admin-client";
 import { useMeta } from "@/app/lib/use-meta";
+import {
+  formatBytes,
+  formatMoney,
+  relTime,
+  shortDay,
+} from "@/app/lib/format";
+import {
+  Badge,
+  buttonClass,
+  Card,
+  cx,
+  EmptyState,
+  MUTED_LINK_CLASS,
+  Notice,
+  Page,
+  PageHeader,
+  Section,
+  StatCard,
+  TABLE_CLASS,
+  TD_CLASS,
+  TH_CLASS,
+  TIER_HEX,
+  TierBadge,
+  TierChange,
+  type Tone,
+  TR_CLASS,
+} from "@/app/components/ui";
 
-const TIER_COLORS: Record<string, string> = {
-  free: "#525252",
-  pro: "#60a5fa",
-  pro_trial: "#fbbf24",
-  teams: "#c084fc",
-  teams_trial: "#e9d5ff",
-  business: "#4ade80",
-};
-
-const GRID = "#1f2937";
-const AXIS = "#4b5563";
+const CHURN_HEX = "#f87171";
+const GRID = "#1e1e2e";
+const AXIS = "#52525b";
 
 export function HomeDashboard({
   initialData,
@@ -71,14 +90,18 @@ export function HomeDashboard({
 
   const data = overview.data;
   if (!data) {
-    return <div className="p-6 text-red-400 text-sm">Failed to load overview.</div>;
+    return (
+      <Page>
+        <Notice tone="error">Failed to load the overview.</Notice>
+      </Page>
+    );
   }
 
   const lsData = ls.data;
   const lsMetrics = lsData?.metrics ?? null;
   const lsCurrency = lsMetrics?.currency ?? "USD";
 
-  // Build merged signups-vs-churn series for the line chart.
+  // Build merged signups-vs-churn series for the chart.
   const series = data.signups_series.map((s, i) => ({
     day: s.day,
     label: shortDay(s.day),
@@ -96,370 +119,306 @@ export function HomeDashboard({
   // this rather than total_users, so accounts that predate last_seen_on (or have
   // not reconnected since) don't read as dormant when they simply aren't counted.
   const countedUsers = data.total_users - neverSeen;
-  const activePct = (n: number) =>
-    countedUsers > 0 ? Math.round((n / countedUsers) * 100) : 0;
+  const activeSub = (n: number) =>
+    countedUsers > 0
+      ? `${Math.round((n / countedUsers) * 100)}% of ${countedUsers.toLocaleString()} counted`
+      : "no accounts counted yet";
 
   const tierPieData = [
-    { name: "Free", value: data.tier_breakdown.free, color: TIER_COLORS.free },
-    { name: "Pro", value: data.tier_breakdown.pro, color: TIER_COLORS.pro },
-    { name: "Pro Trial", value: data.tier_breakdown.pro_trial, color: TIER_COLORS.pro_trial },
-    { name: "Teams", value: data.tier_breakdown.teams, color: TIER_COLORS.teams },
-    { name: "Teams Trial", value: data.tier_breakdown.teams_trial ?? 0, color: TIER_COLORS.teams_trial },
-    { name: "Business", value: data.tier_breakdown.business, color: TIER_COLORS.business },
-  ].filter((d) => d.value > 0);
+    { key: "free", name: "Free", value: data.tier_breakdown.free },
+    { key: "pro", name: "Pro", value: data.tier_breakdown.pro },
+    { key: "pro_trial", name: "Pro Trial", value: data.tier_breakdown.pro_trial },
+    { key: "teams", name: "Teams", value: data.tier_breakdown.teams },
+    { key: "teams_trial", name: "Teams Trial", value: data.tier_breakdown.teams_trial ?? 0 },
+    { key: "business", name: "Business", value: data.tier_breakdown.business },
+  ]
+    .filter((d) => d.value > 0)
+    .map((d) => ({ ...d, color: TIER_HEX[d.key] }));
+
+  const blobBytes = data.total_blob_gb * 1024 ** 3;
+  const money = (cents: number | undefined) =>
+    cents === undefined ? "—" : formatMoney(cents, lsCurrency);
 
   return (
-    <div className="p-6 space-y-6 max-w-[1400px]">
-      {/* Header */}
-      <div className="flex items-end justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-white">Overview</h1>
-          <p className="text-xs text-gray-600 mt-1">
-            {selfHosted
-              ? "Activity from local DB · self-hosted mode"
-              : "Revenue from Lemon Squeezy · activity from local DB"}
-            {overview.isFetching && (
-              <span className="ml-2 text-gray-700">syncing…</span>
-            )}
-          </p>
-        </div>
-        {!selfHosted && (
-          <LsRefreshControl
-            ls={lsData ?? null}
-            refreshing={refreshLs.isPending}
-            onRefresh={() => refreshLs.mutate()}
-          />
-        )}
-      </div>
-
-      {/* Hero cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        {!selfHosted && (
+    <Page width="max-w-7xl">
+      <PageHeader
+        eyebrow="overview"
+        title="Server at a glance"
+        description={
           <>
-            <HeroCard
-              label="MRR · live from LS"
-              value={lsMetrics ? formatMoney(lsMetrics.mrr_cents, lsCurrency) : "—"}
+            {selfHosted
+              ? "Activity from the local database, self-hosted mode."
+              : "Revenue live from Lemon Squeezy, activity from the local database."}
+            {overview.isFetching && <span className="ml-2 text-zinc-600">syncing…</span>}
+          </>
+        }
+        actions={
+          !selfHosted && (
+            <LsRefreshControl
+              ls={lsData ?? null}
+              refreshing={refreshLs.isPending}
+              onRefresh={() => refreshLs.mutate()}
+            />
+          )
+        }
+      />
+
+      <div className="space-y-3">
+      {/* Headline figures */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {selfHosted ? (
+          <StatCard
+            label="Total users"
+            value={data.total_users.toLocaleString()}
+            sub={`${data.signups_30d} new in 30 days`}
+            tone="cyan"
+          />
+        ) : (
+          <>
+            <StatCard
+              label="MRR"
+              value={money(lsMetrics?.mrr_cents)}
               sub={
                 lsMetrics
-                  ? `${formatMoney(lsMetrics.mrr_cents * 12, lsCurrency)}/yr ARR`
+                  ? `${formatMoney(lsMetrics.mrr_cents * 12, lsCurrency)} ARR`
                   : ls.isLoading
                     ? "loading…"
                     : lsData?.last_error
-                      ? "error — see refresh"
+                      ? "error, see refresh"
                       : "no data yet"
               }
-              accent="green"
+              tone="emerald"
             />
-            <HeroCard
-              label="Paying subscribers · LS"
+            <StatCard
+              label="Paying subscribers"
               value={lsMetrics?.paying_count ?? "—"}
               sub={
                 lsMetrics
                   ? `${lsMetrics.on_trial_count} on trial · ${lsMetrics.past_due_count} past due`
-                  : "—"
+                  : undefined
               }
-              accent="blue"
+              tone="cyan"
             />
           </>
         )}
-        {selfHosted && (
-          <HeroCard
-            label="Total users"
-            value={data.total_users.toLocaleString()}
-            sub={`${data.signups_30d} new in 30d`}
-            accent="blue"
-          />
-        )}
-        <HeroCard
-          label="Trials active · local"
+        <StatCard
+          label="Active trials"
           value={data.trials_active}
           sub={
             data.trials_expiring_7d > 0
-              ? `${data.trials_expiring_7d} expiring in 7d`
+              ? `${data.trials_expiring_7d} expiring in 7 days`
               : "none expiring soon"
           }
-          accent={data.trials_expiring_7d > 0 ? "yellow" : "neutral"}
+          tone={data.trials_expiring_7d > 0 ? "amber" : "neutral"}
         />
-        <HeroCard
-          label="Churn (30d) · local"
+        <StatCard
+          label="Churn · 30 days"
           value={data.churn_30d}
-          sub={
-            data.signups_30d > 0
-              ? `vs ${data.signups_30d} signups`
-              : "no signups"
-          }
-          accent={data.churn_30d > data.signups_30d ? "red" : "neutral"}
+          sub={data.signups_30d > 0 ? `against ${data.signups_30d} signups` : "no signups"}
+          tone={data.churn_30d > data.signups_30d ? "red" : "neutral"}
         />
+        {selfHosted && (
+          <StatCard
+            label="Sync storage"
+            value={formatBytes(blobBytes)}
+            sub="encrypted blobs on this server"
+          />
+        )}
       </div>
 
-      {/* LS secondary row: revenue, failed, refunds, subscription mix */}
+      {/* Lemon Squeezy: revenue, failures, refunds, mix */}
       {!selfHosted && (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <HeroCard
-            label="Revenue this month · LS"
-            value={
-              lsMetrics
-                ? formatMoney(lsMetrics.revenue_this_month_cents, lsCurrency)
-                : "—"
-            }
-            sub="paid orders since 1st"
-            accent="green"
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <StatCard
+            label="Revenue this month"
+            value={money(lsMetrics?.revenue_this_month_cents)}
+            sub="paid orders since the 1st"
+            tone="emerald"
           />
-          <HeroCard
-            label="Failed payments (30d) · LS"
+          <StatCard
+            label="Failed payments · 30d"
             value={lsMetrics?.failed_payments_30d ?? "—"}
             sub="failed subscription invoices"
-            accent={
-              lsMetrics && lsMetrics.failed_payments_30d > 0 ? "red" : "neutral"
-            }
+            tone={lsMetrics && lsMetrics.failed_payments_30d > 0 ? "red" : "neutral"}
           />
-          <HeroCard
-            label="Refunds (30d) · LS"
-            value={
-              lsMetrics ? formatMoney(lsMetrics.refunds_30d_cents, lsCurrency) : "—"
-            }
+          <StatCard
+            label="Refunds · 30d"
+            value={money(lsMetrics?.refunds_30d_cents)}
             sub="refunded amount"
-            accent={
-              lsMetrics && lsMetrics.refunds_30d_cents > 0 ? "yellow" : "neutral"
-            }
+            tone={lsMetrics && lsMetrics.refunds_30d_cents > 0 ? "amber" : "neutral"}
           />
-          <HeroCard
-            label="MRR split · LS"
-            value={
-              lsMetrics
-                ? formatMoney(lsMetrics.mrr_monthly_cents, lsCurrency)
-                : "—"
-            }
+          <StatCard
+            label="MRR split"
+            value={money(lsMetrics?.mrr_monthly_cents)}
             sub={
               lsMetrics
-                ? `monthly · annual ${formatMoney(lsMetrics.mrr_annual_cents, lsCurrency)} (norm.)`
-                : "—"
+                ? `monthly · annual ${formatMoney(lsMetrics.mrr_annual_cents, lsCurrency)} normalised`
+                : undefined
             }
           />
         </div>
       )}
 
-      {/* Account activity — coarse, from users.last_seen_on */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <HeroCard
-          label="Active (30d) · local"
-          value={active30d.toLocaleString()}
-          sub={
-            countedUsers > 0
-              ? `${activePct(active30d)}% of ${countedUsers.toLocaleString()} counted`
-              : "no accounts counted yet"
-          }
-          accent="blue"
-        />
-        <HeroCard
-          label="Active (7d) · local"
-          value={active7d.toLocaleString()}
-          sub={
-            countedUsers > 0
-              ? `${activePct(active7d)}% of ${countedUsers.toLocaleString()} counted`
-              : "no accounts counted yet"
-          }
-        />
-        <HeroCard
-          label="Not yet counted"
-          value={neverSeen.toLocaleString()}
-          sub="no reconnect since tracking shipped"
-          accent={neverSeen > 0 ? "yellow" : "neutral"}
-        />
+      {/* Account activity, coarse: one date per account in users.last_seen_on */}
+      <section className="space-y-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <StatCard label="Active · 30 days" value={active30d.toLocaleString()} sub={activeSub(active30d)} tone="cyan" />
+          <StatCard label="Active · 7 days" value={active7d.toLocaleString()} sub={activeSub(active7d)} />
+          <StatCard
+            label="Not yet counted"
+            value={neverSeen.toLocaleString()}
+            sub="no reconnect since tracking shipped"
+            tone={neverSeen > 0 ? "amber" : "neutral"}
+          />
+        </div>
+        <p className="text-xs text-zinc-600 max-w-3xl leading-relaxed">
+          Activity is a single date per account, overwritten on each use and stamped when the
+          app opens a sync stream or refreshes its session. It records that an account was used
+          on a given day, not what was done or when. Accounts that have not reconnected since
+          this shipped are left out of the percentages rather than counted as inactive.
+        </p>
+      </section>
       </div>
-      <p className="text-[11px] text-gray-600 -mt-2">
-        Activity is a single date per account, overwritten on each use — stamped when
-        the app opens a sync stream or refreshes its session. It records that an
-        account was used on a given day, not what was done or when in the day.
-        Accounts that have not reconnected since this shipped are excluded from the
-        percentages rather than counted as inactive.
-      </p>
 
-      {/* Signups vs Churn chart */}
       <Section
-        title="Signups vs Churn — last 90 days"
+        title="signups vs churn · 90 days"
         right={
-          <div className="flex gap-3 text-[10px]">
-            <Legend color={TIER_COLORS.pro} label={`Signups · 7d ${data.signups_7d} · 30d ${data.signups_30d}`} />
-            <Legend color="#f87171" label={`Churn · 7d ${data.churn_7d} · 30d ${data.churn_30d}`} />
+          <div className="flex flex-wrap gap-4 text-xs">
+            <Legend color={TIER_HEX.pro} label={`Signups · 7d ${data.signups_7d} · 30d ${data.signups_30d}`} />
+            <Legend color={CHURN_HEX} label={`Churn · 7d ${data.churn_7d} · 30d ${data.churn_30d}`} />
           </div>
         }
       >
-        <div className="h-56">
+        <div className="h-64">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={series} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
               <defs>
                 <linearGradient id="gSignups" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor={TIER_COLORS.pro} stopOpacity={0.35} />
-                  <stop offset="100%" stopColor={TIER_COLORS.pro} stopOpacity={0} />
+                  <stop offset="0%" stopColor={TIER_HEX.pro} stopOpacity={0.35} />
+                  <stop offset="100%" stopColor={TIER_HEX.pro} stopOpacity={0} />
                 </linearGradient>
                 <linearGradient id="gChurn" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#f87171" stopOpacity={0.3} />
-                  <stop offset="100%" stopColor="#f87171" stopOpacity={0} />
+                  <stop offset="0%" stopColor={CHURN_HEX} stopOpacity={0.3} />
+                  <stop offset="100%" stopColor={CHURN_HEX} stopOpacity={0} />
                 </linearGradient>
               </defs>
               <CartesianGrid stroke={GRID} strokeDasharray="2 3" vertical={false} />
               <XAxis
                 dataKey="label"
                 stroke={AXIS}
-                fontSize={10}
+                fontSize={11}
                 tickLine={false}
                 axisLine={{ stroke: GRID }}
                 interval="preserveStartEnd"
                 minTickGap={28}
               />
-              <YAxis
-                stroke={AXIS}
-                fontSize={10}
-                tickLine={false}
-                axisLine={false}
-                allowDecimals={false}
-              />
-              <Tooltip content={<DarkTooltip />} />
-              <Area
-                type="monotone"
-                dataKey="signups"
-                stroke={TIER_COLORS.pro}
-                strokeWidth={1.5}
-                fill="url(#gSignups)"
-              />
-              <Area
-                type="monotone"
-                dataKey="churn"
-                stroke="#f87171"
-                strokeWidth={1.5}
-                fill="url(#gChurn)"
-              />
+              <YAxis stroke={AXIS} fontSize={11} tickLine={false} axisLine={false} allowDecimals={false} />
+              <Tooltip content={<ChartTooltip />} cursor={{ stroke: "#2c2c40" }} />
+              <Area type="monotone" dataKey="signups" stroke={TIER_HEX.pro} strokeWidth={1.5} fill="url(#gSignups)" />
+              <Area type="monotone" dataKey="churn" stroke={CHURN_HEX} strokeWidth={1.5} fill="url(#gChurn)" />
             </AreaChart>
           </ResponsiveContainer>
         </div>
       </Section>
 
-      {/* Subscription health + tier distribution + housekeeping */}
-      <div className={`grid grid-cols-1 ${selfHosted ? "lg:grid-cols-2" : "lg:grid-cols-3"} gap-4`}>
+      <div className={`grid grid-cols-1 ${selfHosted ? "lg:grid-cols-2" : "lg:grid-cols-3"} gap-6`}>
         {!selfHosted && (
-          <Section title="Subscription health · LS">
+          <Section title="subscription health">
             {!lsMetrics ? (
-              <EmptyChart
-                label={lsData?.last_error ?? "Loading from Lemon Squeezy…"}
-              />
+              <EmptyState>{lsData?.last_error ?? "Loading from Lemon Squeezy…"}</EmptyState>
             ) : (
-              <ul className="space-y-2 text-xs">
-                <MetricRow
-                  label="Active"
-                  value={lsMetrics.paying_count.toLocaleString()}
-                />
-                <MetricRow
-                  label="On trial"
-                  value={lsMetrics.on_trial_count.toLocaleString()}
-                />
+              <ul className="divide-y divide-line text-sm">
+                <MetricRow label="Active" value={lsMetrics.paying_count.toLocaleString()} />
+                <MetricRow label="On trial" value={lsMetrics.on_trial_count.toLocaleString()} />
                 <MetricRow
                   label="Past due"
                   value={lsMetrics.past_due_count.toLocaleString()}
-                  accent={lsMetrics.past_due_count > 0 ? "red" : undefined}
+                  tone={lsMetrics.past_due_count > 0 ? "red" : undefined}
                 />
                 <MetricRow
-                  label="Cancelled (still active until period end)"
+                  label="Cancelled, active until period end"
                   value={lsMetrics.cancelled_active_count.toLocaleString()}
-                  accent={
-                    lsMetrics.cancelled_active_count > 0 ? "yellow" : undefined
-                  }
+                  tone={lsMetrics.cancelled_active_count > 0 ? "amber" : undefined}
                 />
               </ul>
             )}
           </Section>
         )}
 
-        <Section title="Tier distribution">
-          <div className="grid grid-cols-[140px_1fr] gap-3 items-center">
-            <div className="h-32">
+        <Section title="tier distribution">
+          <div className="flex flex-col sm:flex-row lg:flex-col xl:flex-row gap-4 items-center">
+            <div className="h-36 w-36 shrink-0">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie
                     data={tierPieData}
                     dataKey="value"
-                    innerRadius={28}
-                    outerRadius={56}
+                    innerRadius={36}
+                    outerRadius={62}
                     paddingAngle={2}
-                    stroke="#0a0a0a"
+                    stroke="#111118"
                     strokeWidth={2}
                   >
                     {tierPieData.map((entry) => (
                       <Cell key={entry.name} fill={entry.color} />
                     ))}
                   </Pie>
-                  <Tooltip content={<DarkTooltip />} />
+                  <Tooltip content={<ChartTooltip />} />
                 </PieChart>
               </ResponsiveContainer>
             </div>
-            <ul className="space-y-1.5 text-xs">
+            <ul className="space-y-2 text-sm w-full min-w-0">
               {tierPieData.map((d) => (
                 <li key={d.name} className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-2">
-                    <span
-                      className="w-2 h-2 rounded-sm"
-                      style={{ background: d.color }}
-                    />
-                    <span className="text-gray-400">{d.name}</span>
+                  <span className="flex items-center gap-2 min-w-0">
+                    <span className="size-2 rounded-full shrink-0" style={{ background: d.color }} />
+                    <span className="text-zinc-400 truncate">{d.name}</span>
                   </span>
-                  <span className="text-white tabular-nums">
-                    {d.value.toLocaleString()}
-                  </span>
+                  <span className="text-white tabular-nums">{d.value.toLocaleString()}</span>
                 </li>
               ))}
             </ul>
           </div>
         </Section>
 
-        <Section title="Storage + housekeeping">
-          <ul className="space-y-2 text-xs">
-            <MetricRow
-              label="Sync blob storage"
-              value={formatStorage(data.total_blob_gb)}
-            />
-            <MetricRow
-              label="Total users"
-              value={data.total_users.toLocaleString()}
-            />
+        <Section title="storage and housekeeping">
+          <ul className="divide-y divide-line text-sm">
+            <MetricRow label="Sync blob storage" value={formatBytes(blobBytes)} />
+            <MetricRow label="Total users" value={data.total_users.toLocaleString()} />
             <MetricRow
               label="Pending deletion"
               value={data.deleted_pending}
-              accent={data.deleted_pending > 0 ? "red" : undefined}
+              tone={data.deleted_pending > 0 ? "red" : undefined}
               link={data.deleted_pending > 0 ? "/admin/users?deleted=only" : undefined}
             />
             {!selfHosted && (
-              <MetricRow
-                label="Paid conversion"
-                value={`${data.conversion_pct.toFixed(1)}%`}
-              />
+              <MetricRow label="Paid conversion" value={`${data.conversion_pct.toFixed(1)}%`} />
             )}
           </ul>
         </Section>
       </div>
 
-      {/* Recent orders (LS) */}
       {!selfHosted && (
         <Section
-          title="Recent orders · live from Lemon Squeezy"
+          title="recent orders"
+          flush
           right={
             <Link
               href="https://app.lemonsqueezy.com/orders"
               target="_blank"
               rel="noreferrer"
-              className="text-[10px] text-gray-500 hover:text-white"
+              className={`${MUTED_LINK_CLASS} inline-flex items-center gap-1`}
             >
-              View in LS →
+              Lemon Squeezy <ArrowUpRight className="size-3.5" aria-hidden />
             </Link>
           }
         >
           {!lsMetrics ? (
-            <p className="text-xs text-gray-600">
-              {lsData?.last_error ?? "Loading…"}
-            </p>
+            <EmptyState>{lsData?.last_error ?? "Loading…"}</EmptyState>
           ) : lsMetrics.recent_orders.length === 0 ? (
-            <p className="text-xs text-gray-600">No orders yet.</p>
+            <EmptyState>No orders yet.</EmptyState>
           ) : (
-            <ul className="text-xs divide-y divide-gray-900">
+            <ul className="divide-y divide-line text-sm">
               {lsMetrics.recent_orders.map((o) => (
                 <OrderRow key={o.id} order={o} />
               ))}
@@ -468,37 +427,37 @@ export function HomeDashboard({
         </Section>
       )}
 
-      {/* Promo funnel */}
       {!selfHosted && (
         <Section
-          title="Promo funnel (30 days)"
+          title="promo funnel · 30 days"
+          flush
           right={
-            <span className="text-[10px] text-gray-500 tabular-nums">
+            <span className="text-xs text-zinc-500 tabular-nums">
               {data.trials_activated_30d ?? 0} activated · {data.trial_to_paid_30d ?? 0} now paying
             </span>
           }
         >
           {(data.promo_funnel ?? []).length === 0 ? (
-            <p className="text-xs text-gray-600">No promo events yet.</p>
+            <EmptyState>No promo events yet.</EmptyState>
           ) : (
-            <table className="w-full text-xs">
+            <table className={TABLE_CLASS}>
               <thead>
-                <tr className="text-left text-[10px] uppercase tracking-widest text-gray-500">
-                  <th className="py-1 font-bold">Promo</th>
-                  <th className="py-1 font-bold">Source</th>
-                  <th className="py-1 font-bold text-right">Shown</th>
-                  <th className="py-1 font-bold text-right">Clicked</th>
-                  <th className="py-1 font-bold text-right">Activated</th>
+                <tr>
+                  <th className={TH_CLASS}>Promo</th>
+                  <th className={TH_CLASS}>Source</th>
+                  <th className={cx(TH_CLASS, "text-right")}>Shown</th>
+                  <th className={cx(TH_CLASS, "text-right")}>Clicked</th>
+                  <th className={cx(TH_CLASS, "text-right")}>Activated</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-900">
+              <tbody>
                 {(data.promo_funnel ?? []).map((r) => (
-                  <tr key={`${r.promo}/${r.source}`} className="text-gray-300">
-                    <td className="py-2">{r.promo}</td>
-                    <td className="py-2 text-gray-400">{r.source}</td>
-                    <td className="py-2 text-right tabular-nums">{r.shown}</td>
-                    <td className="py-2 text-right tabular-nums">{r.clicked}</td>
-                    <td className="py-2 text-right tabular-nums">{r.activated}</td>
+                  <tr key={`${r.promo}/${r.source}`} className={TR_CLASS}>
+                    <td className={`${TD_CLASS} text-zinc-200`}>{r.promo}</td>
+                    <td className={`${TD_CLASS} text-zinc-500`}>{r.source}</td>
+                    <td className={`${TD_CLASS} text-right tabular-nums text-zinc-300`}>{r.shown}</td>
+                    <td className={`${TD_CLASS} text-right tabular-nums text-zinc-300`}>{r.clicked}</td>
+                    <td className={`${TD_CLASS} text-right tabular-nums text-white`}>{r.activated}</td>
                   </tr>
                 ))}
               </tbody>
@@ -507,158 +466,100 @@ export function HomeDashboard({
         </Section>
       )}
 
-      {/* Recent activity */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <Section title="Recent signups">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <Section
+          title="recent signups"
+          flush
+          right={<SeeAll href="/admin/users" />}
+        >
           {data.recent_signups.length === 0 ? (
-            <p className="text-xs text-gray-600">No signups yet.</p>
+            <EmptyState>No signups yet.</EmptyState>
           ) : (
-            <ul className="text-xs divide-y divide-gray-900">
+            <ul className="divide-y divide-line text-sm">
               {data.recent_signups.map((u) => (
-                <li key={u.id} className="py-2 flex items-center justify-between gap-3">
+                <li key={u.id}>
                   <Link
                     href={`/admin/users?u=${u.id}`}
-                    className="text-gray-200 hover:text-white truncate"
+                    className="px-5 py-3 flex items-center justify-between gap-3 hover:bg-raised/60 transition-colors"
                   >
-                    {u.email}
-                  </Link>
-                  <span className="flex items-center gap-2 shrink-0">
-                    <TierBadge tier={u.subscription_tier} />
-                    <span className="text-gray-600 text-[10px] tabular-nums">
-                      {relTime(u.created_at)}
+                    <span className="text-zinc-200 truncate">{u.email}</span>
+                    <span className="flex items-center gap-3 shrink-0">
+                      <TierBadge tier={u.subscription_tier} />
+                      <span className="text-zinc-600 text-xs tabular-nums w-8 text-right">
+                        {relTime(u.created_at)}
+                      </span>
                     </span>
-                  </span>
+                  </Link>
                 </li>
               ))}
             </ul>
           )}
         </Section>
 
-        <Section title="Recent churn">
+        <Section title="recent churn" flush right={<SeeAll href="/admin/churn" />}>
           {data.recent_churn.length === 0 ? (
-            <p className="text-xs text-gray-600">No churn events.</p>
+            <EmptyState>No churn events.</EmptyState>
           ) : (
-            <ul className="text-xs divide-y divide-gray-900">
+            <ul className="divide-y divide-line text-sm">
               {data.recent_churn.map((c) => (
-                <li key={c.id} className="py-2 flex items-center justify-between gap-3">
+                <li key={c.id}>
                   <Link
                     href={`/admin/users?u=${c.user_id}`}
-                    className="text-gray-300 hover:text-white truncate font-mono"
+                    className="px-5 py-3 flex items-center justify-between gap-3 hover:bg-raised/60 transition-colors"
                   >
-                    {c.user_id.slice(0, 8)}…
-                  </Link>
-                  <span className="flex items-center gap-2 shrink-0">
-                    <TierBadge tier={c.from_tier} />
-                    <span className="text-gray-700">→</span>
-                    <TierBadge tier={c.to_tier} />
-                    {c.reason && (
-                      <span className="text-gray-600 text-[10px] truncate max-w-[100px]">
-                        {c.reason}
-                      </span>
-                    )}
-                    <span className="text-gray-600 text-[10px] tabular-nums">
-                      {relTime(c.created_at)}
+                    <span className="text-zinc-400 truncate font-mono text-xs">
+                      {c.user_id.slice(0, 8)}…
                     </span>
-                  </span>
+                    <span className="flex items-center gap-2 shrink-0 min-w-0">
+                      <TierChange from={c.from_tier} to={c.to_tier} />
+                      {c.reason && (
+                        <span className="text-zinc-500 text-xs truncate max-w-[120px]" title={c.reason}>
+                          {c.reason}
+                        </span>
+                      )}
+                      <span className="text-zinc-600 text-xs tabular-nums w-8 text-right">
+                        {relTime(c.created_at)}
+                      </span>
+                    </span>
+                  </Link>
                 </li>
               ))}
             </ul>
           )}
         </Section>
       </div>
-    </div>
+    </Page>
   );
 }
 
 // ─── Subcomponents ────────────────────────────────────────────────────────────
 
-function HeroCard({
-  label,
-  value,
-  sub,
-  accent = "neutral",
-}: {
-  label: string;
-  value: string | number;
-  sub?: string;
-  accent?: "neutral" | "green" | "blue" | "yellow" | "red";
-}) {
-  const accentRing = {
-    neutral: "border-gray-800",
-    green: "border-gray-800 ring-1 ring-green-900/50",
-    blue: "border-gray-800 ring-1 ring-blue-900/50",
-    yellow: "border-gray-800 ring-1 ring-yellow-900/50",
-    red: "border-gray-800 ring-1 ring-red-900/50",
-  }[accent];
-  const accentLabel = {
-    neutral: "text-gray-500",
-    green: "text-green-400",
-    blue: "text-blue-400",
-    yellow: "text-yellow-400",
-    red: "text-red-400",
-  }[accent];
-  return (
-    <div className={`bg-gray-950 border rounded p-4 ${accentRing}`}>
-      <div className={`text-[10px] uppercase tracking-widest ${accentLabel} mb-2`}>
-        {label}
-      </div>
-      <div className="text-2xl font-bold text-white tabular-nums">{value}</div>
-      {sub && <div className="text-[11px] text-gray-600 mt-1">{sub}</div>}
-    </div>
-  );
-}
-
-function Section({
-  title,
-  right,
-  children,
-}: {
-  title: string;
-  right?: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="bg-gray-950 border border-gray-800 rounded p-4">
-      <div className="flex items-center justify-between gap-3 mb-3">
-        <h2 className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">
-          {title}
-        </h2>
-        {right}
-      </div>
-      {children}
-    </div>
-  );
-}
+const VALUE_TONE: Partial<Record<Tone, string>> = {
+  red: "text-red-300",
+  amber: "text-amber-300",
+};
 
 function MetricRow({
   label,
   value,
-  accent,
+  tone,
   link,
 }: {
   label: string;
   value: string | number;
-  accent?: "red" | "yellow";
+  tone?: "red" | "amber";
   link?: string;
 }) {
-  const valueColor =
-    accent === "red"
-      ? "text-red-400"
-      : accent === "yellow"
-        ? "text-yellow-400"
-        : "text-white";
   const content = (
-    <span
-      className={`flex items-center justify-between border-b border-gray-900 pb-2 ${link ? "cursor-pointer hover:bg-gray-900/30 px-1 -mx-1 rounded" : ""}`}
-    >
-      <span className="text-gray-500">{label}</span>
-      <span className={`${valueColor} tabular-nums`}>{value}</span>
+    <span className="flex items-center justify-between gap-3 py-2.5">
+      <span className="text-zinc-500">{label}</span>
+      <span className={`${(tone && VALUE_TONE[tone]) ?? "text-white"} tabular-nums`}>{value}</span>
     </span>
   );
   return (
     <li>
       {link ? (
-        <Link href={link} className="block">
+        <Link href={link} className="block -mx-2 px-2 rounded-lg hover:bg-raised transition-colors">
           {content}
         </Link>
       ) : (
@@ -668,63 +569,44 @@ function MetricRow({
   );
 }
 
-function TierBadge({ tier }: { tier: string }) {
-  const cls: Record<string, string> = {
-    free: "bg-gray-800 text-gray-400",
-    pro: "bg-blue-950 text-blue-300",
-    teams: "bg-purple-950 text-purple-300",
-    business: "bg-green-950 text-green-300",
-  };
+function SeeAll({ href }: { href: string }) {
   return (
-    <span className={`${cls[tier] ?? cls.free} text-[10px] rounded px-1.5 py-0.5`}>
-      {tier}
-    </span>
+    <Link href={href} className={MUTED_LINK_CLASS}>
+      See all →
+    </Link>
   );
 }
 
 function Legend({ color, label }: { color: string; label: string }) {
   return (
-    <span className="flex items-center gap-1.5 text-gray-500">
-      <span className="w-2 h-2 rounded-sm" style={{ background: color }} />
+    <span className="flex items-center gap-1.5 text-zinc-500">
+      <span className="size-2 rounded-full" style={{ background: color }} />
       {label}
     </span>
   );
 }
 
-function EmptyChart({ label }: { label: string }) {
-  return (
-    <div className="h-32 flex items-center justify-center text-xs text-gray-600">
-      {label}
-    </div>
-  );
-}
-
-function DarkTooltip({
+function ChartTooltip({
   active,
   payload,
   label,
-  prefix = "",
 }: {
   active?: boolean;
-  payload?: { name?: string; value?: number; color?: string }[];
+  payload?: { name?: string; value?: number; color?: string; payload?: { fill?: string; color?: string } }[];
   label?: string;
-  prefix?: string;
 }) {
   if (!active || !payload?.length) return null;
   return (
-    <div className="bg-gray-950 border border-gray-700 rounded px-2.5 py-1.5 text-[11px] shadow-xl">
-      {label && <div className="text-gray-500 mb-1">{label}</div>}
+    <Card className="px-3 py-2 text-xs shadow-xl shadow-black/40">
+      {label && <div className="text-zinc-500 mb-1">{label}</div>}
       {payload.map((p, i) => (
         <div key={i} className="flex items-center gap-2">
-          <span className="w-2 h-2 rounded-sm" style={{ background: p.color }} />
-          <span className="text-gray-400 capitalize">{p.name}</span>
-          <span className="text-white tabular-nums ml-2">
-            {prefix}
-            {p.value?.toLocaleString()}
-          </span>
+          <span className="size-2 rounded-full" style={{ background: p.color ?? p.payload?.color ?? p.payload?.fill }} />
+          <span className="text-zinc-400 capitalize">{p.name}</span>
+          <span className="text-white tabular-nums ml-auto pl-3">{p.value?.toLocaleString()}</span>
         </div>
       ))}
-    </div>
+    </Card>
   );
 }
 
@@ -738,100 +620,42 @@ function LsRefreshControl({
   onRefresh: () => void;
 }) {
   const refreshedAt = ls?.refreshed_at;
-  const fresh = refreshedAt
-    ? relTime(refreshedAt)
-    : ls?.refreshing
-      ? "refreshing…"
-      : "never";
-  const stale =
-    refreshedAt && Date.now() - new Date(refreshedAt).getTime() > 10 * 60_000;
+  const busy = refreshing || ls?.refreshing;
+  const fresh = refreshedAt ? relTime(refreshedAt, { ago: true }) : busy ? "refreshing…" : "never";
+  const stale = refreshedAt && Date.now() - new Date(refreshedAt).getTime() > 10 * 60_000;
   return (
-    <div className="text-[10px] text-gray-600 font-mono flex items-center gap-3">
-      <span>
-        LS data:{" "}
-        <span className={stale ? "text-yellow-500" : "text-gray-400"}>
-          {fresh}
-        </span>
+    <>
+      <span className="text-xs text-zinc-500">
+        Lemon Squeezy <span className={stale ? "text-amber-300" : "text-zinc-300"}>{fresh}</span>
       </span>
-      <button
-        type="button"
-        onClick={onRefresh}
-        disabled={refreshing || ls?.refreshing}
-        className="border border-gray-800 hover:border-gray-600 text-gray-400 hover:text-white px-2 py-0.5 rounded disabled:opacity-50"
-      >
-        {refreshing || ls?.refreshing ? "refreshing…" : "refresh"}
+      <button type="button" onClick={onRefresh} disabled={!!busy} className={buttonClass("secondary", "sm")}>
+        <RefreshCw className={`size-3.5 ${busy ? "animate-spin" : ""}`} aria-hidden />
+        Refresh
       </button>
-    </div>
+    </>
   );
 }
 
+const ORDER_TONE: Record<string, Tone> = {
+  paid: "emerald",
+  refunded: "amber",
+  pending: "neutral",
+  failed: "red",
+  cancelled: "neutral",
+};
+
 function OrderRow({ order }: { order: LsRecentOrder }) {
-  const statusColor: Record<string, string> = {
-    paid: "text-green-400",
-    refunded: "text-yellow-400",
-    pending: "text-gray-400",
-    failed: "text-red-400",
-    cancelled: "text-gray-500",
-  };
+  const status = order.refunded ? "refunded" : order.status;
   return (
-    <li className="py-2 flex items-center justify-between gap-3">
-      <span className="text-gray-200 truncate min-w-0">
-        {order.email ?? <span className="text-gray-600">no email</span>}
+    <li className="px-5 py-3 flex items-center justify-between gap-3">
+      <span className="text-zinc-200 truncate min-w-0">
+        {order.email ?? <span className="text-zinc-600">no email</span>}
       </span>
-      <span className="flex items-center gap-2 shrink-0">
-        <span
-          className={`text-[10px] uppercase tracking-widest ${
-            order.refunded
-              ? statusColor.refunded
-              : (statusColor[order.status] ?? "text-gray-400")
-          }`}
-        >
-          {order.refunded ? "refunded" : order.status}
-        </span>
-        <span className="text-white tabular-nums">
-          {formatMoney(order.total_cents, order.currency)}
-        </span>
-        <span className="text-gray-600 text-[10px] tabular-nums">
-          {relTime(order.created_at)}
-        </span>
+      <span className="flex items-center gap-3 shrink-0">
+        <Badge tone={ORDER_TONE[status] ?? "neutral"}>{status}</Badge>
+        <span className="text-white tabular-nums">{formatMoney(order.total_cents, order.currency)}</span>
+        <span className="text-zinc-600 text-xs tabular-nums w-8 text-right">{relTime(order.created_at)}</span>
       </span>
     </li>
   );
-}
-
-function formatStorage(gb: number): string {
-  const bytes = gb * 1073741824;
-  if (bytes < 1024) return `${bytes.toFixed(0)} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  return `${gb.toFixed(2)} GB`;
-}
-
-function formatMoney(cents: number, currency = "USD"): string {
-  try {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency,
-      maximumFractionDigits: cents % 100 === 0 ? 0 : 2,
-    }).format(cents / 100);
-  } catch {
-    return `${(cents / 100).toFixed(2)} ${currency}`;
-  }
-}
-
-function shortDay(iso: string): string {
-  const d = new Date(iso);
-  return `${d.getMonth() + 1}/${d.getDate()}`;
-}
-
-function relTime(iso: string): string {
-  const diff = Date.now() - new Date(iso).getTime();
-  const m = Math.floor(diff / 60_000);
-  if (m < 1) return "now";
-  if (m < 60) return `${m}m`;
-  const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h`;
-  const d = Math.floor(h / 24);
-  if (d < 30) return `${d}d`;
-  return new Date(iso).toLocaleDateString();
 }

@@ -1,5 +1,18 @@
 import { adminFetch } from "@/app/lib/admin-api";
 import Link from "next/link";
+import { formatDateTime } from "@/app/lib/format";
+import {
+  Badge,
+  Card,
+  EmptyState,
+  LINK_CLASS,
+  Page,
+  PageHeader,
+  TABLE_CLASS,
+  TD_CLASS,
+  TH_CLASS,
+  TR_CLASS,
+} from "@/app/components/ui";
 
 interface AuditEntry {
   id: string;
@@ -8,10 +21,6 @@ interface AuditEntry {
   action: string;
   detail: unknown;
   created_at: string;
-}
-
-function fmt(iso: string) {
-  return new Date(iso).toLocaleString();
 }
 
 export default async function AuditPage({
@@ -32,70 +41,68 @@ export default async function AuditPage({
   }
 
   return (
-    <div className="p-6">
-      <h1 className="text-xl font-bold text-white mb-6">Audit Log</h1>
+    <Page>
+      <PageHeader
+        eyebrow="audit log"
+        title="Admin actions"
+        description={
+          <span className="flex flex-wrap items-center gap-2">
+            {entries.length} entries, newest first
+            {sp.target_id && (
+              <>
+                <Badge tone="cyan">user {sp.target_id.slice(0, 8)}…</Badge>
+                <Link href="/admin/audit" className="text-zinc-500 hover:text-white transition-colors">
+                  clear filter
+                </Link>
+              </>
+            )}
+          </span>
+        }
+      />
 
-      <p className="text-sm text-gray-500 mb-4">
-        {entries.length} entries
-        {sp.target_id && (
-          <>
-            {" "}
-            for user {sp.target_id.slice(0, 8)}…
-            <Link
-              href="/admin/audit"
-              className="ml-2 text-gray-600 hover:text-white"
-            >
-              clear filter
-            </Link>
-          </>
-        )}
-      </p>
-
-      {entries.length === 0 ? (
-        <p className="text-sm text-gray-600">No audit entries.</p>
-      ) : (
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-left text-xs text-gray-500 border-b border-gray-800">
-              <th className="pb-2 pr-4 font-normal">Date</th>
-              <th className="pb-2 pr-4 font-normal">Admin</th>
-              <th className="pb-2 pr-4 font-normal">Action</th>
-              <th className="pb-2 pr-4 font-normal">Target</th>
-              <th className="pb-2 font-normal">Detail</th>
-            </tr>
-          </thead>
-          <tbody>
-            {entries.map((e) => (
-              <tr key={e.id} className="border-b border-gray-900">
-                <td className="py-2 pr-4 text-gray-500 text-xs whitespace-nowrap">
-                  {fmt(e.created_at)}
-                </td>
-                <td className="py-2 pr-4 text-xs text-gray-600">
-                  {e.admin_email}
-                </td>
-                <td className="py-2 pr-4 font-mono text-xs text-gray-300">
-                  {e.action}
-                </td>
-                <td className="py-2 pr-4">
-                  {e.target_id ? (
-                    <Link
-                      href={`/admin/users/${e.target_id}`}
-                      className="font-mono text-xs text-gray-400 hover:text-white"
-                    >
-                      {e.target_id.slice(0, 8)}…
-                    </Link>
-                  ) : (
-                    <span className="text-gray-700">—</span>
-                  )}
-                </td>
-                <td className="py-2 text-xs text-gray-600 max-w-xs break-all">
-                  {JSON.stringify(e.detail)}
-                </td>
+      <Card className="overflow-x-auto">
+        {entries.length === 0 ? (
+          <EmptyState>No audit entries.</EmptyState>
+        ) : (
+          <table className={TABLE_CLASS}>
+            <thead>
+              <tr>
+                <th className={TH_CLASS}>Date</th>
+                <th className={TH_CLASS}>Admin</th>
+                <th className={TH_CLASS}>Action</th>
+                <th className={TH_CLASS}>Target</th>
+                <th className={TH_CLASS}>Detail</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </div>
+            </thead>
+            <tbody>
+              {entries.map((e) => (
+                <tr key={e.id} className={TR_CLASS}>
+                  <td className={`${TD_CLASS} text-zinc-500 text-xs whitespace-nowrap`}>
+                    {formatDateTime(e.created_at)}
+                  </td>
+                  <td className={`${TD_CLASS} text-zinc-400 text-xs`}>{e.admin_email}</td>
+                  <td className={`${TD_CLASS} font-mono text-xs text-zinc-200`}>{e.action}</td>
+                  <td className={TD_CLASS}>
+                    {e.target_id ? (
+                      <Link
+                        href={`/admin/users/${e.target_id}`}
+                        className={`${LINK_CLASS} font-mono text-xs`}
+                      >
+                        {e.target_id.slice(0, 8)}…
+                      </Link>
+                    ) : (
+                      <span className="text-zinc-700">—</span>
+                    )}
+                  </td>
+                  <td className={`${TD_CLASS} font-mono text-xs text-zinc-500 max-w-sm break-all`}>
+                    {JSON.stringify(e.detail)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Card>
+    </Page>
   );
 }

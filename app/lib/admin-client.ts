@@ -250,6 +250,12 @@ export interface ServerMeta {
   self_hosted: boolean;
   billing_enabled: boolean;
   handles_from_email?: boolean;
+  // Optional: older servers leave them out, and the fallback when /v1/meta is unreachable has none.
+  registration_enabled?: boolean;
+  team_invites_enabled?: boolean;
+  two_factor?: boolean;
+  passkeys?: boolean;
+  email_delivery?: boolean;
 }
 
 export async function fetchMeta(): Promise<ServerMeta> {
