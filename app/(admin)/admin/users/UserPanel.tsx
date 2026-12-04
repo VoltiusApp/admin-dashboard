@@ -17,25 +17,29 @@ import {
 import { usePresence } from "@/app/lib/use-presence";
 import { CopyButton } from "../../CopyButton";
 import { StatusDot } from "./StatusDot";
-
-const TIER_COLORS: Record<string, string> = {
-  free: "bg-gray-700 text-gray-300",
-  pro: "bg-blue-900 text-blue-300",
-  teams: "bg-purple-900 text-purple-300",
-  business: "bg-green-900 text-green-300",
-};
-
-function fmt(iso: string | null): string {
-  if (!iso) return "—";
-  return new Date(iso).toLocaleString();
-}
-
-function formatBytes(b: number) {
-  if (!b) return "0 B";
-  if (b < 1024) return `${b} B`;
-  if (b < 1_048_576) return `${(b / 1024).toFixed(1)} KB`;
-  return `${(b / 1_048_576).toFixed(1)} MB`;
-}
+import { ArrowUpRight } from "lucide-react";
+import {
+  formatDateTime,
+  graceRemaining,
+  GRACE_DAYS,
+  relTime,
+  trialStatus,
+} from "@/app/lib/format";
+import {
+  Badge,
+  buttonClass,
+  CAPTION_CLASS,
+  Card,
+  Eyebrow,
+  INPUT_CLASS,
+  INPUT_DANGER_CLASS,
+  LINK_CLASS,
+  MUTED_LINK_CLASS,
+  Notice,
+  Section,
+  TIER_TONE,
+  type Tone,
+} from "@/app/components/ui";
 
 export function UserPanel({ id }: { id: string }) {
   const qc = useQueryClient();
@@ -213,12 +217,14 @@ export function UserPanel({ id }: { id: string }) {
 
   if (userQuery.isLoading) {
     return (
-      <div className="p-6 text-sm text-gray-500">Loading user…</div>
+      <div className="p-6 text-sm text-zinc-500">Loading user…</div>
     );
   }
   if (userQuery.isError || !userQuery.data) {
     return (
-      <div className="p-6 text-sm text-red-400">Failed to load user.</div>
+      <div className="p-6">
+        <Notice tone="error">Failed to load user.</Notice>
+      </div>
     );
   }
 
@@ -227,44 +233,38 @@ export function UserPanel({ id }: { id: string }) {
   return (
     <div className="flex flex-col h-full">
       {/* Sticky header */}
-      <div className="border-b border-gray-800 bg-gray-950 px-5 py-3 flex items-center gap-2 flex-wrap">
+      <div className="border-b border-line bg-canvas/60 backdrop-blur px-6 pt-6 pb-5 flex items-start gap-3 flex-wrap">
         <div className="flex-1 min-w-0">
+          <Eyebrow className="mb-2">account</Eyebrow>
           <div className="flex items-center gap-2">
             {isOnline && (
-              <StatusDot
-                color="#22c55e"
-                size={8}
-                title="Online — active sync connection"
-              />
+              <StatusDot size={8} title="Online, active sync connection" />
             )}
-            <div className="text-sm font-bold text-white truncate">
-              {user.email}
-            </div>
+            <h2 className="text-lg font-semibold text-white truncate">{user.email}</h2>
           </div>
-          <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
-            <span className="text-xs text-gray-400 font-mono truncate">
-              @{user.handle}
-            </span>
+          <div className="flex items-center gap-1.5 mt-1 min-w-0 text-sm text-zinc-400">
+            <span className="font-mono truncate">@{user.handle}</span>
             <CopyButton value={user.handle} label="handle" />
           </div>
-          <div className="text-xs text-gray-500 font-mono mt-0.5 truncate">
-            {user.id}
+          <div className="flex items-center gap-1.5 mt-0.5 min-w-0 text-xs text-zinc-600 font-mono">
+            <span className="truncate">{user.id}</span>
+            <CopyButton value={user.id} label="user id" />
           </div>
+          {(user.deleted_at || user.is_banned || user.is_admin) && (
+            <div className="flex gap-1.5 mt-3">
+              {user.deleted_at && <Badge tone="red">deleted</Badge>}
+              {user.is_banned && <Badge tone="red">banned</Badge>}
+              {user.is_admin && <Badge tone="amber">admin</Badge>}
+            </div>
+          )}
         </div>
-        {user.deleted_at && (
-          <Badge color="red-dark">DELETED</Badge>
-        )}
-        {user.is_banned && <Badge color="red">BANNED</Badge>}
-        {user.is_admin && <Badge color="yellow">ADMIN</Badge>}
-        <Link
-          href={`/admin/users/${user.id}`}
-          className="text-xs text-gray-400 hover:text-white border border-gray-700 hover:border-gray-500 px-2 py-1 rounded"
-        >
-          Full detail →
+        <Link href={`/admin/users/${user.id}`} className={buttonClass("secondary", "sm")}>
+          Full detail
+          <ArrowUpRight className="size-3.5" aria-hidden />
         </Link>
       </div>
 
-      <div className="flex-1 overflow-auto p-5 space-y-5">
+      <div className="flex-1 overflow-auto p-6 space-y-8">
         {user.deleted_at && (
           <DeletionBanner
             deletedAt={user.deleted_at}
@@ -276,7 +276,7 @@ export function UserPanel({ id }: { id: string }) {
         )}
 
         {/* Quick facts grid */}
-        <div className="grid grid-cols-2 gap-3 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Fact label="Tier">
             <TierMenu
               current={user.subscription_tier}
@@ -293,25 +293,25 @@ export function UserPanel({ id }: { id: string }) {
               onClear={() => clearTrialMutation.mutate()}
             />
           </Fact>
-          <Fact label="Signed up">{fmt(user.created_at)}</Fact>
+          <Fact label="Signed up">{formatDateTime(user.created_at)}</Fact>
           <Fact label="LS customer">
             {user.ls_customer_id ? (
               <a
                 href={`https://app.lemonsqueezy.com/customers/${user.ls_customer_id}`}
                 target="_blank"
                 rel="noreferrer"
-                className="text-blue-400 hover:underline font-mono"
+                className={`${LINK_CLASS} font-mono`}
               >
                 {user.ls_customer_id.slice(0, 12)}…
               </a>
             ) : (
-              <span className="text-gray-600">—</span>
+              <span className="text-zinc-600">—</span>
             )}
           </Fact>
         </div>
 
         {/* Ban / unban */}
-        <Section title="Moderation">
+        <Section title="moderation">
           {user.is_banned ? (
             <BanRow
               reason={user.ban_reason}
@@ -328,7 +328,7 @@ export function UserPanel({ id }: { id: string }) {
         </Section>
 
         {user.two_factor_enabled && (
-          <Section title="Two-factor authentication">
+          <Section title="two-factor authentication">
             <TwoFactorRow
               pending={clearTwoFactorMutation.isPending}
               onClear={() => clearTwoFactorMutation.mutate()}
@@ -338,31 +338,31 @@ export function UserPanel({ id }: { id: string }) {
 
         {/* Notes */}
         {user.admin_notes && (
-          <Section title="Admin notes">
-            <p className="text-xs text-gray-400 whitespace-pre-wrap">
+          <Section title="admin notes">
+            <p className="text-sm text-zinc-300 whitespace-pre-wrap">
               {user.admin_notes}
             </p>
           </Section>
         )}
 
         {/* Recent activity */}
-        <Section title="Recent activity">
+        <Section title="recent activity" right={<Link href={`/admin/audit?target_id=${user.id}`} className={MUTED_LINK_CLASS}>Audit log →</Link>}>
           {auditQuery.isLoading ? (
-            <p className="text-xs text-gray-600">Loading…</p>
+            <p className="text-sm text-zinc-600">Loading…</p>
           ) : !auditQuery.data || auditQuery.data.length === 0 ? (
-            <p className="text-xs text-gray-600">No audit entries.</p>
+            <p className="text-sm text-zinc-600">No audit entries.</p>
           ) : (
-            <ul className="space-y-1.5">
+            <ul className="divide-y divide-line -my-2">
               {auditQuery.data.slice(0, 8).map((a) => (
                 <li
                   key={a.id}
-                  className="text-xs flex items-baseline gap-2 border-b border-gray-900 pb-1.5"
+                  className="text-sm flex items-baseline gap-2 py-2"
                 >
-                  <span className={`font-mono ${actionColor(a.action)}`}>
+                  <span className={`font-mono text-xs ${actionColor(a.action)}`}>
                     {a.action}
                   </span>
-                  <span className="text-gray-600 ml-auto whitespace-nowrap">
-                    {relTime(a.created_at)}
+                  <span className="text-zinc-600 text-xs ml-auto whitespace-nowrap">
+                    {relTime(a.created_at, { ago: true })}
                   </span>
                 </li>
               ))}
@@ -372,7 +372,7 @@ export function UserPanel({ id }: { id: string }) {
 
         {/* Danger zone */}
         {!user.deleted_at && (
-          <Section title="Danger zone">
+          <Section title="danger zone" tone="danger">
             <DeleteButton
               email={user.email}
               pending={deleteMutation.isPending}
@@ -412,25 +412,6 @@ type UserListRow = UsersResponse["users"][number];
 
 // ─── Subcomponents ────────────────────────────────────────────────────────────
 
-function Section({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div>
-      <h2 className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2">
-        {title}
-      </h2>
-      <div className="bg-gray-900/40 border border-gray-800 rounded p-3">
-        {children}
-      </div>
-    </div>
-  );
-}
-
 function Fact({
   label,
   children,
@@ -439,33 +420,23 @@ function Fact({
   children: React.ReactNode;
 }) {
   return (
-    <div className="bg-gray-900/40 border border-gray-800 rounded p-2.5">
-      <div className="text-[10px] text-gray-500 uppercase tracking-widest mb-1">
-        {label}
-      </div>
-      <div className="text-sm text-gray-200">{children}</div>
-    </div>
+    <Card className="p-4">
+      <p className={`${CAPTION_CLASS} mb-2`}>{label}</p>
+      <div className="text-sm text-zinc-200">{children}</div>
+    </Card>
   );
 }
 
-function Badge({
-  color,
-  children,
-}: {
-  color: "red" | "red-dark" | "yellow";
-  children: React.ReactNode;
-}) {
-  const cls = {
-    red: "bg-red-900 text-red-300",
-    "red-dark": "bg-red-950 text-red-200 border border-red-900",
-    yellow: "bg-yellow-900 text-yellow-300",
-  }[color];
-  return (
-    <span className={`text-[10px] tracking-widest px-2 py-0.5 rounded ${cls}`}>
-      {children}
-    </span>
-  );
-}
+// The current tier button is disabled but must not look dimmed, so disabled styling sits on the other pills only.
+const PILL_CLASS = "font-mono text-[11px] px-2 py-0.5 rounded-full border transition-colors";
+const TRIAL_STEP_CLASS = `${PILL_CLASS} text-zinc-500 hover:text-white border-line hover:border-zinc-600 disabled:opacity-50`;
+
+const TIER_ACTIVE: Partial<Record<Tone, string>> = {
+  neutral: "border-zinc-600 bg-zinc-700/30 text-zinc-200",
+  cyan: "border-cyan-500/40 bg-cyan-500/15 text-cyan-200",
+  violet: "border-violet-400/40 bg-violet-400/15 text-violet-100",
+  emerald: "border-emerald-500/40 bg-emerald-500/15 text-emerald-200",
+};
 
 function TierMenu({
   current,
@@ -484,11 +455,12 @@ function TierMenu({
           type="button"
           disabled={disabled || tier === current}
           onClick={() => onChange(tier)}
-          className={`text-[10px] px-2 py-0.5 rounded transition ${
+          aria-pressed={tier === current}
+          className={`${PILL_CLASS} ${
             tier === current
-              ? `${TIER_COLORS[tier] ?? "bg-gray-700"} ring-1 ring-gray-500`
-              : "bg-gray-900 border border-gray-800 text-gray-500 hover:text-white hover:border-gray-600"
-          } ${disabled ? "opacity-50" : ""}`}
+              ? TIER_ACTIVE[TIER_TONE[tier]]
+              : "border-line text-zinc-500 hover:text-white hover:border-zinc-600"
+          } ${disabled && tier !== current ? "opacity-50" : ""}`}
         >
           {tier}
         </button>
@@ -510,35 +482,29 @@ function TrialControl({
   onExtend: (days: number) => void;
   onClear: () => void;
 }) {
-  let label: React.ReactNode = (
-    <span className="text-gray-600">no trial</span>
+  const trial = trialStatus(endsAt);
+  const hasActiveTrial = trial !== null;
+  const label = !trial ? (
+    <span className="text-zinc-600">no trial</span>
+  ) : (
+    <span className={trial.urgent ? "text-red-300" : "text-zinc-200"}>
+      {trial.expired ? "expired" : `${trial.days}d left`}
+    </span>
   );
-  const hasActiveTrial = endsAt != null;
-  if (endsAt) {
-    const ms = new Date(endsAt).getTime() - Date.now();
-    const days = Math.ceil(ms / 86_400_000);
-    if (days <= 0) {
-      label = <span className="text-red-400">expired</span>;
-    } else if (days <= 3) {
-      label = <span className="text-red-400">{days}d left</span>;
-    } else {
-      label = <span className="text-gray-300">{days}d left</span>;
-    }
-  }
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-2 flex-wrap">
         {label}
-        {used && <span className="text-[10px] text-gray-600">(used)</span>}
+        {used && <span className="text-xs text-zinc-600">(used)</span>}
       </div>
-      <div className="flex gap-1 flex-wrap">
+      <div className="flex gap-1 flex-wrap mt-1">
         {hasActiveTrial && [7, 14].map((d) => (
           <button
             key={`-${d}`}
             type="button"
             disabled={pending}
             onClick={() => onExtend(-d)}
-            className="text-[10px] text-gray-500 hover:text-white border border-gray-800 hover:border-gray-600 px-1.5 rounded disabled:opacity-50"
+            className={TRIAL_STEP_CLASS}
           >
             -{d}d
           </button>
@@ -549,7 +515,7 @@ function TrialControl({
             type="button"
             disabled={pending}
             onClick={() => onExtend(d)}
-            className="text-[10px] text-gray-500 hover:text-white border border-gray-800 hover:border-gray-600 px-1.5 rounded disabled:opacity-50"
+            className={TRIAL_STEP_CLASS}
           >
             +{d}d
           </button>
@@ -559,7 +525,7 @@ function TrialControl({
             type="button"
             disabled={pending}
             onClick={onClear}
-            className="text-[10px] text-red-700 hover:text-red-400 border border-gray-800 hover:border-red-900 px-1.5 rounded disabled:opacity-50 ml-1"
+            className={`${PILL_CLASS} text-red-400/80 hover:text-red-300 border-line hover:border-red-500/40 disabled:opacity-50 ml-1`}
           >
             Remove
           </button>
@@ -580,9 +546,9 @@ function TwoFactorRow({
   const [armed, setArmed] = useState(false);
   return (
     <div className="flex items-start justify-between gap-3">
-      <div className="text-xs text-gray-300 min-w-0">
-        <div>On</div>
-        <div className="text-gray-500 text-[10px] mt-0.5">
+      <div className="text-sm text-zinc-200 min-w-0">
+        <div className="flex items-center gap-2"><Badge tone="emerald">on</Badge></div>
+        <div className="text-zinc-500 text-xs mt-2">
           Clear only for someone who lost both the authenticator and the
           recovery codes, after checking who is asking.
         </div>
@@ -592,7 +558,7 @@ function TwoFactorRow({
         disabled={pending}
         onClick={() => (armed ? onClear() : setArmed(true))}
         onBlur={() => setArmed(false)}
-        className="bg-red-950 hover:bg-red-900 disabled:opacity-50 text-red-300 text-xs px-3 py-1.5 rounded shrink-0"
+        className={buttonClass("danger", "sm", "shrink-0")}
       >
         {pending ? "…" : armed ? "Confirm clear" : "Clear"}
       </button>
@@ -613,17 +579,17 @@ function BanRow({
 }) {
   return (
     <div className="flex items-start justify-between gap-3">
-      <div className="text-xs text-red-300 min-w-0">
+      <div className="text-sm text-red-200 min-w-0">
         <div>{reason ?? "no reason given"}</div>
         {bannedAt && (
-          <div className="text-gray-500 text-[10px] mt-0.5">{fmt(bannedAt)}</div>
+          <div className="text-zinc-500 text-xs mt-1">{formatDateTime(bannedAt)}</div>
         )}
       </div>
       <button
         type="button"
         disabled={pending}
         onClick={onUnban}
-        className="bg-green-900 hover:bg-green-800 disabled:opacity-50 text-green-300 text-xs px-3 py-1.5 rounded shrink-0"
+        className={buttonClass("success", "sm", "shrink-0")}
       >
         {pending ? "…" : "Unban"}
       </button>
@@ -653,12 +619,12 @@ function BanForm({
         value={reason}
         onChange={(e) => setReason(e.target.value)}
         placeholder="Ban reason"
-        className="flex-1 bg-gray-950 border border-gray-700 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-gray-500"
+        className={INPUT_CLASS}
       />
       <button
         type="submit"
         disabled={pending || !reason.trim()}
-        className="bg-red-900 hover:bg-red-800 disabled:opacity-50 text-red-300 text-xs px-3 py-1.5 rounded"
+        className={buttonClass("danger", "md", "shrink-0")}
       >
         {pending ? "…" : "Ban"}
       </button>
@@ -682,13 +648,14 @@ function DeleteButton({
   if (!confirming) {
     return (
       <div className="flex items-center justify-between gap-3">
-        <p className="text-xs text-gray-500">
-          Soft delete with 7-day grace. Use Full detail for permanent purge.
+        <p className="text-sm text-zinc-500">
+          Soft delete with a {GRACE_DAYS}-day grace period. Purging for good lives on the full
+          detail page.
         </p>
         <button
           type="button"
           onClick={() => setConfirming(true)}
-          className="bg-red-900 hover:bg-red-800 text-red-300 text-xs px-3 py-1.5 rounded shrink-0"
+          className={buttonClass("danger", "sm", "shrink-0")}
         >
           Delete…
         </button>
@@ -706,22 +673,22 @@ function DeleteButton({
         setConfirm("");
         setReason("");
       }}
-      className="space-y-2"
+      className="space-y-3"
     >
-      <p className="text-xs text-red-400">
-        Type <span className="text-gray-300">{email}</span> to confirm:
+      <p className="text-sm text-red-300">
+        Type <span className="font-mono text-white">{email}</span> to confirm:
       </p>
       <input
         autoFocus
         value={confirm}
         onChange={(e) => setConfirm(e.target.value)}
-        className="w-full bg-gray-950 border border-gray-700 rounded px-2 py-1.5 text-xs text-white focus:outline-none focus:border-red-700"
+        className={INPUT_DANGER_CLASS}
       />
       <input
         value={reason}
         onChange={(e) => setReason(e.target.value)}
         placeholder="Reason (optional)"
-        className="w-full bg-gray-950 border border-gray-700 rounded px-2 py-1.5 text-xs text-white focus:outline-none focus:border-gray-500"
+        className={INPUT_CLASS}
       />
       <div className="flex justify-end gap-2">
         <button
@@ -731,14 +698,14 @@ function DeleteButton({
             setConfirm("");
             setReason("");
           }}
-          className="text-xs text-gray-500 hover:text-white px-2"
+          className={buttonClass("ghost", "sm")}
         >
           Cancel
         </button>
         <button
           type="submit"
           disabled={pending || confirm.trim() !== email}
-          className="bg-red-900 hover:bg-red-800 disabled:opacity-30 text-red-200 text-xs px-3 py-1.5 rounded"
+          className={buttonClass("danger", "sm")}
         >
           {pending ? "…" : "Soft delete"}
         </button>
@@ -760,33 +727,29 @@ function DeletionBanner({
   restoring: boolean;
   onRestore: () => void;
 }) {
-  const ms =
-    new Date(deletedAt).getTime() + 7 * 86_400_000 - Date.now();
-  const expired = ms <= 0;
-  const days = Math.max(0, Math.floor(ms / 86_400_000));
-  const hours = Math.max(0, Math.floor((ms % 86_400_000) / 3_600_000));
+  const grace = graceRemaining(deletedAt);
   return (
-    <div className="border border-red-900 bg-red-950/30 rounded p-3 flex items-start justify-between gap-3">
-      <div className="text-xs min-w-0">
-        <div className="text-red-300 font-bold">Pending deletion</div>
-        <div className="text-red-400 mt-1">
-          Deleted {fmt(deletedAt)}
-          {by && <> by {by}</>}
-          {reason && <> — {reason}</>}
-        </div>
-        <div className={expired ? "text-red-300 mt-1" : "text-red-500 mt-1"}>
-          {expired ? "grace expired — pending purge" : `${days}d ${hours}h until purge`}
-        </div>
-      </div>
-      <button
-        type="button"
-        onClick={onRestore}
-        disabled={restoring}
-        className="bg-green-900 hover:bg-green-800 disabled:opacity-50 text-green-300 text-xs px-3 py-1.5 rounded shrink-0"
-      >
-        {restoring ? "…" : "Restore"}
-      </button>
-    </div>
+    <Notice
+      tone="error"
+      title="Pending deletion"
+      actions={
+        <button
+          type="button"
+          onClick={onRestore}
+          disabled={restoring}
+          className={buttonClass("success", "sm")}
+        >
+          {restoring ? "…" : "Restore"}
+        </button>
+      }
+    >
+      <p>
+        Deleted {formatDateTime(deletedAt)}
+        {by && <> by {by}</>}
+        {reason && <>: {reason}</>}
+      </p>
+      <p className={grace.expired ? "font-semibold" : "opacity-80"}>{grace.text}</p>
+    </Notice>
   );
 }
 
@@ -794,20 +757,8 @@ function actionColor(action: string): string {
   if (action.startsWith("delete") || action.startsWith("ban"))
     return "text-red-300";
   if (action.startsWith("restore") || action.startsWith("unban"))
-    return "text-green-300";
+    return "text-emerald-300";
   if (action.startsWith("patch") || action.startsWith("set_flag"))
-    return "text-yellow-300";
-  return "text-gray-300";
-}
-
-function relTime(iso: string): string {
-  const diff = Date.now() - new Date(iso).getTime();
-  const m = Math.floor(diff / 60_000);
-  if (m < 1) return "now";
-  if (m < 60) return `${m}m ago`;
-  const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h ago`;
-  const d = Math.floor(h / 24);
-  if (d < 30) return `${d}d ago`;
-  return new Date(iso).toLocaleDateString();
+    return "text-amber-200";
+  return "text-zinc-300";
 }
