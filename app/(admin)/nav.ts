@@ -3,6 +3,7 @@ import {
   Building2,
   History,
   LayoutDashboard,
+  MailWarning,
   Server,
   SquareTerminal,
   TrendingDown,
@@ -26,6 +27,7 @@ export function navItems(meta: Pick<ServerMeta, "handles_from_email">): NavItem[
     { href: "/admin/terminals", label: "Terminals", icon: SquareTerminal },
     { href: "/admin/churn", label: "Churn", icon: TrendingDown },
     { href: "/admin/audit", label: "Audit log", icon: History },
+    { href: "/admin/email", label: "Email", icon: MailWarning },
     { href: "/admin/system", label: "System", icon: Server },
   ];
   if (meta.handles_from_email) {

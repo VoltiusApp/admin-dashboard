@@ -15,6 +15,7 @@ import { SeatField } from "./SeatField";
 import { DangerZone } from "./DangerZone";
 import { HandleForm } from "./HandleForm";
 import { TwoFactorSection } from "./TwoFactorSection";
+import { ResendVerificationButton } from "@/app/components/ResendVerificationButton";
 import { SessionsSection, type LoginSession } from "./SessionsSection";
 import { CopyButton } from "../../../CopyButton";
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
@@ -116,7 +117,8 @@ export default async function UserDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const selfHosted = (await getMeta()).self_hosted;
+  const meta = await getMeta();
+  const selfHosted = meta.self_hosted;
 
   const [userRes, devicesRes, flagsRes, churnRes, auditRes, teamsResult, sessionsResult] = await Promise.all(
     [
@@ -191,19 +193,25 @@ export default async function UserDetailPage({
             label="Email"
             actions={
               user.email_verified !== undefined && (
-                <form
-                  action={async () => {
-                    "use server";
-                    await setEmailVerifiedAction(id, !user.email_verified);
-                  }}
-                >
-                  <button
-                    type="submit"
-                    className={buttonClass(user.email_verified ? "secondary" : "success", "sm")}
+                <>
+                  {/* Hidden only when the server says it sends no mail; older servers omit the field. */}
+                  {!user.email_verified && meta.email_delivery !== false && (
+                    <ResendVerificationButton userId={user.id} email={user.email} />
+                  )}
+                  <form
+                    action={async () => {
+                      "use server";
+                      await setEmailVerifiedAction(id, !user.email_verified);
+                    }}
                   >
-                    {user.email_verified ? "Mark as unverified" : "Mark as verified"}
-                  </button>
-                </form>
+                    <button
+                      type="submit"
+                      className={buttonClass(user.email_verified ? "secondary" : "success", "sm")}
+                    >
+                      {user.email_verified ? "Mark as unverified" : "Mark as verified"}
+                    </button>
+                  </form>
+                </>
               )
             }
           >
