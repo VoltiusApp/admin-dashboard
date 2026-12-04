@@ -1,18 +1,12 @@
 "use server";
 
-import { adminFetch } from "@/app/lib/admin-api";
+import { adminFetch, adminMutate } from "@/app/lib/admin-api";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-// Throws so a rejected change reaches the error boundary instead of looking saved.
-// `alsoOk` lists statuses that already mean the change is in place.
-async function mutateUser(userId: string, path: string, init: RequestInit, alsoOk: number[] = []) {
-  const res = await adminFetch(`/v1/admin/users/${userId}${path}`, init);
-  if (!res.ok && !alsoOk.includes(res.status)) {
-    throw new Error(`${init.method} /v1/admin/users/${userId}${path} failed: ${res.status}`);
-  }
-  revalidatePath(`/admin/users/${userId}`);
-}
+// Throws on failure so the error boundary shows it; `alsoOk` as in adminMutate.
+const mutateUser = (userId: string, path: string, init: RequestInit, alsoOk: number[] = []) =>
+  adminMutate(`/v1/admin/users/${userId}${path}`, init, { alsoOk, revalidate: `/admin/users/${userId}` });
 
 const patchUser = (userId: string, body: Record<string, unknown>) =>
   mutateUser(userId, "", { method: "PATCH", body: JSON.stringify(body) });

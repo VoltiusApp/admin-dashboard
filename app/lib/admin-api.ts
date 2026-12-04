@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { revalidatePath } from "next/cache";
 import { SESSION_COOKIE, verifySession } from "@/app/lib/session";
 
 export const API_URL = process.env.ADMIN_API_URL ?? "http://localhost:8080";
@@ -45,4 +46,22 @@ export async function adminGet<T>(path: string): Promise<{ data: T } | { missing
   } catch (e) {
     return { error: e instanceof Error ? e.message : String(e) };
   }
+}
+
+/**
+ * A write to the admin API from a server action. Throws on failure so the
+ * route's error boundary shows it instead of the change looking saved, then
+ * refreshes `revalidate`. `alsoOk` lists statuses that already mean the change
+ * is in place, e.g. 404 for something that is already gone.
+ */
+export async function adminMutate(
+  path: string,
+  init: RequestInit,
+  { alsoOk = [], revalidate }: { alsoOk?: number[]; revalidate: string }
+): Promise<void> {
+  const res = await adminFetch(path, init);
+  if (!res.ok && !alsoOk.includes(res.status)) {
+    throw new Error(`${init.method ?? "GET"} ${path} failed: ${res.status}`);
+  }
+  revalidatePath(revalidate);
 }
