@@ -71,6 +71,15 @@ export async function clearTwoFactorAction(userId: string) {
   await mutateUser(userId, "/2fa/clear", { method: "POST" }, [404]);
 }
 
+export async function endSessionAction(userId: string, sessionId: string) {
+  // 404: already signed out, e.g. the device logged out on its own meanwhile.
+  await mutateUser(userId, `/sessions/${encodeURIComponent(sessionId)}`, { method: "DELETE" }, [404]);
+}
+
+export async function endAllSessionsAction(userId: string) {
+  await mutateUser(userId, "/sessions/end-all", { method: "POST" });
+}
+
 export async function clearTrialAction(userId: string) {
   await patchUser(userId, { clear_trial: true, trial_used: true });
 }

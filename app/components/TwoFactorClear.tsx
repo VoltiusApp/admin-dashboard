@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Badge, buttonClass } from "./ui";
+import { ConfirmButton } from "./ConfirmButton";
+import { Badge } from "./ui";
 
 /**
  * Two-factor status with a two-click reset. Used by the users side panel and
@@ -14,8 +14,6 @@ export function TwoFactorClear({
   pending: boolean;
   onClear: () => void;
 }) {
-  // Two clicks: this hands the account back to whoever knows the master password.
-  const [armed, setArmed] = useState(false);
   return (
     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
       <div className="text-sm text-zinc-200 min-w-0">
@@ -26,15 +24,10 @@ export function TwoFactorClear({
           them out everywhere.
         </p>
       </div>
-      <button
-        type="button"
-        disabled={pending}
-        onClick={() => (armed ? onClear() : setArmed(true))}
-        onBlur={() => setArmed(false)}
-        className={buttonClass("danger", "sm", "shrink-0 self-start")}
-      >
-        {pending ? "Clearing…" : armed ? "Confirm clear" : "Clear"}
-      </button>
+      {/* Two clicks: this hands the account back to whoever knows the master password. */}
+      <ConfirmButton pending={pending} onConfirm={onClear} confirmLabel="Confirm clear" pendingLabel="Clearing…">
+        Clear
+      </ConfirmButton>
     </div>
   );
 }

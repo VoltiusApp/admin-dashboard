@@ -15,6 +15,7 @@ import { SeatField } from "./SeatField";
 import { DangerZone } from "./DangerZone";
 import { HandleForm } from "./HandleForm";
 import { TwoFactorSection } from "./TwoFactorSection";
+import { SessionsSection, type LoginSession } from "./SessionsSection";
 import { CopyButton } from "../../../CopyButton";
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { formatBytes, formatDate, formatDateTime } from "@/app/lib/format";
@@ -117,7 +118,7 @@ export default async function UserDetailPage({
   const { id } = await params;
   const selfHosted = (await getMeta()).self_hosted;
 
-  const [userRes, devicesRes, flagsRes, churnRes, auditRes, teamsResult] = await Promise.all(
+  const [userRes, devicesRes, flagsRes, churnRes, auditRes, teamsResult, sessionsResult] = await Promise.all(
     [
       adminFetch(`/v1/admin/users/${id}`),
       adminFetch(`/v1/admin/users/${id}/devices`),
@@ -125,6 +126,7 @@ export default async function UserDetailPage({
       adminFetch(`/v1/admin/users/${id}/churn`),
       adminFetch(`/v1/admin/audit-log?target_id=${id}&limit=50`),
       adminGet<UserTeam[]>(`/v1/admin/users/${id}/teams`),
+      adminGet<{ sessions: LoginSession[] }>(`/v1/admin/users/${id}/sessions`),
     ]
   );
 
@@ -453,6 +455,17 @@ export default async function UserDetailPage({
           </form>
         )}
       </Section>
+
+      {/* Hidden on servers without the admin session endpoints (404). */}
+      {!("missing" in sessionsResult) && (
+        <Section title="signed-in devices" flush>
+          {"error" in sessionsResult ? (
+            <EmptyState>Sessions could not be loaded ({sessionsResult.error}).</EmptyState>
+          ) : (
+            <SessionsSection userId={user.id} sessions={sessionsResult.data.sessions} />
+          )}
+        </Section>
+      )}
 
       {user.two_factor_enabled !== undefined && (
         <Section title="two-factor authentication">
