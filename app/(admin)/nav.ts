@@ -2,6 +2,7 @@ import {
   AtSign,
   History,
   LayoutDashboard,
+  Server,
   TrendingDown,
   Users,
   type LucideIcon,
@@ -21,6 +22,7 @@ export function navItems(meta: Pick<ServerMeta, "handles_from_email">): NavItem[
     { href: "/admin/users", label: "Users", icon: Users },
     { href: "/admin/churn", label: "Churn", icon: TrendingDown },
     { href: "/admin/audit", label: "Audit log", icon: History },
+    { href: "/admin/system", label: "System", icon: Server },
   ];
   if (meta.handles_from_email) {
     items.push({ href: "/admin/handles", label: "Handles", icon: AtSign });
