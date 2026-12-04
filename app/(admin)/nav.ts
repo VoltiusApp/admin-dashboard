@@ -1,5 +1,6 @@
 import {
   AtSign,
+  Building2,
   History,
   LayoutDashboard,
   Server,
@@ -20,6 +21,7 @@ export function navItems(meta: Pick<ServerMeta, "handles_from_email">): NavItem[
   const items: NavItem[] = [
     { href: "/admin", label: "Overview", icon: LayoutDashboard },
     { href: "/admin/users", label: "Users", icon: Users },
+    { href: "/admin/teams", label: "Teams", icon: Building2 },
     { href: "/admin/churn", label: "Churn", icon: TrendingDown },
     { href: "/admin/audit", label: "Audit log", icon: History },
     { href: "/admin/system", label: "System", icon: Server },

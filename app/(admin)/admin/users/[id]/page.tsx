@@ -1,4 +1,5 @@
-import { adminFetch } from "@/app/lib/admin-api";
+import { adminFetch, adminGet } from "@/app/lib/admin-api";
+import type { UserTeam } from "../../teams/teams-data";
 import { getMeta } from "@/app/lib/get-meta";
 import Link from "next/link";
 import {
@@ -116,13 +117,14 @@ export default async function UserDetailPage({
   const { id } = await params;
   const selfHosted = (await getMeta()).self_hosted;
 
-  const [userRes, devicesRes, flagsRes, churnRes, auditRes] = await Promise.all(
+  const [userRes, devicesRes, flagsRes, churnRes, auditRes, teamsResult] = await Promise.all(
     [
       adminFetch(`/v1/admin/users/${id}`),
       adminFetch(`/v1/admin/users/${id}/devices`),
       adminFetch(`/v1/admin/users/${id}/flags`),
       adminFetch(`/v1/admin/users/${id}/churn`),
       adminFetch(`/v1/admin/audit-log?target_id=${id}&limit=50`),
+      adminGet<UserTeam[]>(`/v1/admin/users/${id}/teams`),
     ]
   );
 
@@ -364,6 +366,59 @@ export default async function UserDetailPage({
           </div>
         </div>
       </Section>
+
+      {/* Hidden on servers without the team endpoints (404). */}
+      {!("missing" in teamsResult) && (
+        <Section title="teams" flush>
+          {"error" in teamsResult ? (
+            <EmptyState>Teams could not be loaded ({teamsResult.error}).</EmptyState>
+          ) : teamsResult.data.length === 0 ? (
+            <EmptyState>Not in any team.</EmptyState>
+          ) : (
+            <table className={TABLE_CLASS}>
+              <thead>
+                <tr>
+                  <th className={TH_CLASS}>Team</th>
+                  <th className={TH_CLASS}>Roles</th>
+                  {!selfHosted && <th className={TH_CLASS}>Plan</th>}
+                  <th className={TH_CLASS}>Joined</th>
+                </tr>
+              </thead>
+              <tbody>
+                {teamsResult.data.map((t) => (
+                  <tr key={t.team_id} className={TR_CLASS}>
+                    <td className={TD_CLASS}>
+                      <Link href={`/admin/teams/${t.team_id}`} className={LINK_CLASS}>
+                        {t.name}
+                      </Link>
+                      {t.is_billing_owner && <span className="ml-1.5"><Badge tone="emerald">billing</Badge></span>}
+                    </td>
+                    <td className={TD_CLASS}>
+                      <span className="flex flex-wrap gap-1.5">
+                        {t.roles.length === 0 ? (
+                          <span className="text-zinc-600">none</span>
+                        ) : (
+                          t.roles.map((r) => (
+                            <Badge key={r} tone={r === "owner" ? "amber" : "neutral"}>
+                              {r}
+                            </Badge>
+                          ))
+                        )}
+                      </span>
+                    </td>
+                    {!selfHosted && (
+                      <td className={TD_CLASS}>
+                        <TierBadge tier={t.seat_plan} />
+                      </td>
+                    )}
+                    <td className={`${TD_CLASS} text-zinc-500 whitespace-nowrap`}>{formatDate(t.joined_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Section>
+      )}
 
       <Section title="ban" tone={user.is_banned ? "danger" : "default"}>
         {user.is_banned ? (

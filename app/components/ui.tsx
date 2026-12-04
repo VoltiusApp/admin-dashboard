@@ -65,6 +65,10 @@ export const TH_CLASS =
   "px-4 py-2.5 text-left text-xs font-medium text-zinc-500 uppercase tracking-widest whitespace-nowrap";
 export const TD_CLASS = "px-4 py-2.5 align-top";
 export const TR_CLASS = "border-t border-line hover:bg-raised/60 transition-colors";
+/** A date or time cell. */
+export const DATE_TD_CLASS = `${TD_CLASS} text-zinc-500 whitespace-nowrap`;
+/** A plain link inside a table row, e.g. an email that opens the user. */
+export const ROW_LINK_CLASS = "text-zinc-200 hover:text-white transition-colors";
 
 // ─── Layout ─────────────────────────────────────────────────────────────────
 
@@ -356,5 +360,29 @@ export function ServerUnreachable({ detail }: { detail: string }) {
         <span className="font-mono text-xs">{detail}</span>
       </Notice>
     </Page>
+  );
+}
+
+/**
+ * What a page shows when adminGet did not return data: an info note when the
+ * server predates the endpoint (404), an error otherwise.
+ */
+export function FetchProblem({
+  result,
+  what,
+  missing,
+}: {
+  result: { missing: true } | { error: string };
+  /** Subject for the error title, e.g. "Teams". */
+  what: string;
+  /** Text for a 404. */
+  missing: string;
+}) {
+  return "missing" in result ? (
+    <Notice tone="info">{missing}</Notice>
+  ) : (
+    <Notice tone="error" title={`${what} could not be loaded`}>
+      <span className="font-mono text-xs">{result.error}</span>
+    </Notice>
   );
 }
