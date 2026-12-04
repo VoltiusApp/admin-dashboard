@@ -11,7 +11,7 @@ interface Props {
 }
 
 export function StatusDot({
-  color = "#22c55e",
+  color = "#34d399",
   animate = true,
   fast = false,
   size = 8,

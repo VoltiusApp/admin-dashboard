@@ -1,11 +1,63 @@
 @import "tailwindcss";
 
+/*
+ * Design tokens shared with the Voltius web portal (VoltiusApp/web, portal/app/globals.css):
+ * near-black canvas, one surface tone, one hairline border and cyan as the only accent.
+ * `raised` and `line-strong` are the two extra steps an admin tool needs for hover and
+ * focus states that the portal never shows.
+ */
+@theme inline {
+  --color-canvas: #0a0a0f;
+  --color-surface: #111118;
+  --color-raised: #16161f;
+  --color-line: #1e1e2e;
+  --color-line-strong: #2c2c40;
+  --color-accent: #06b6d4;
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
 * {
   box-sizing: border-box;
 }
 
-body {
-  -webkit-font-smoothing: antialiased;
+html {
+  color-scheme: dark;
+}
+
+@layer base {
+  body {
+    background: var(--color-canvas);
+    color: #f0f0f5;
+    font-family: var(--font-sans), system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+::selection {
+  background: rgb(6 182 212 / 0.3);
+}
+
+/* Thin scrollbars so the split panes on the users page don't get chunky gutters. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #2c2c40 transparent;
+}
+
+/* The faint cyan grid behind every page, as on the portal's account page.
+   Each page fades it out with its own mask-image class. */
+@utility bg-grid {
+  background-image:
+    repeating-linear-gradient(to right, rgb(9 38 44) 0 1px, transparent 1px 72px),
+    repeating-linear-gradient(to bottom, rgb(9 38 44) 0 1px, transparent 1px 72px);
+}
+
+/* cmdk renders group headings as its own element; give them the section-label look. */
+.palette-group [cmdk-group-heading] {
+  padding: 0.5rem 1rem 0.25rem;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 11px;
+  color: rgb(34 211 238 / 0.8);
 }
 
 /* Ported from the Voltius Tauri app — same easing and timing as host PingDot. */
@@ -20,4 +72,11 @@ body {
 }
 .animate-ping-fast {
   animation: ping-slow 2000ms ease-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-ping-slow,
+  .animate-ping-fast {
+    animation: none;
+  }
 }
