@@ -5,9 +5,12 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 // Throws so a rejected change reaches the error boundary instead of looking saved.
-async function mutateUser(userId: string, path: string, init: RequestInit) {
+// `alsoOk` lists statuses that already mean the change is in place.
+async function mutateUser(userId: string, path: string, init: RequestInit, alsoOk: number[] = []) {
   const res = await adminFetch(`/v1/admin/users/${userId}${path}`, init);
-  if (!res.ok) throw new Error(`${init.method} /v1/admin/users/${userId}${path} failed: ${res.status}`);
+  if (!res.ok && !alsoOk.includes(res.status)) {
+    throw new Error(`${init.method} /v1/admin/users/${userId}${path} failed: ${res.status}`);
+  }
   revalidatePath(`/admin/users/${userId}`);
 }
 
@@ -63,6 +66,20 @@ export async function unbanUserAction(userId: string) {
   await mutateUser(userId, "/unban", { method: "POST" });
 }
 
+export async function clearTwoFactorAction(userId: string) {
+  // 404: no second factor is set any more, e.g. another admin cleared it first.
+  await mutateUser(userId, "/2fa/clear", { method: "POST" }, [404]);
+}
+
+export async function endSessionAction(userId: string, sessionId: string) {
+  // 404: already signed out, e.g. the device logged out on its own meanwhile.
+  await mutateUser(userId, `/sessions/${encodeURIComponent(sessionId)}`, { method: "DELETE" }, [404]);
+}
+
+export async function endAllSessionsAction(userId: string) {
+  await mutateUser(userId, "/sessions/end-all", { method: "POST" });
+}
+
 export async function clearTrialAction(userId: string) {
   await patchUser(userId, { clear_trial: true, trial_used: true });
 }
@@ -81,7 +98,8 @@ export async function setFlagAction(
   flag: string,
   enabled: boolean
 ) {
-  await mutateUser(userId, `/flags/${flag}`, { method: "PUT", body: JSON.stringify({ enabled }) });
+  // Stored flag names are free text, so a "/" or "?" must not change the path.
+  await mutateUser(userId, `/flags/${encodeURIComponent(flag)}`, { method: "PUT", body: JSON.stringify({ enabled }) });
 }
 
 export type DeleteResult =

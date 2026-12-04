@@ -31,3 +31,18 @@ export async function adminFetch(
     cache: "no-store",
   });
 }
+
+/**
+ * GET an admin endpoint. `missing` means the server predates it (404 on a list
+ * route); `error` covers every other failure.
+ */
+export async function adminGet<T>(path: string): Promise<{ data: T } | { missing: true } | { error: string }> {
+  try {
+    const res = await adminFetch(path);
+    if (res.status === 404) return { missing: true };
+    if (!res.ok) return { error: `${res.status} ${res.statusText}` };
+    return { data: (await res.json()) as T };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e) };
+  }
+}

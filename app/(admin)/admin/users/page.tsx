@@ -1,4 +1,5 @@
 import { adminFetch } from "@/app/lib/admin-api";
+import { ServerUnreachable } from "@/app/components/ui";
 import { UsersExplorer } from "./UsersExplorer";
 import type { UsersResponse, UsersQuery } from "@/app/lib/admin-client";
 
@@ -53,11 +54,7 @@ export default async function UsersPage({
 
   if (fetchError) {
     return (
-      <div className="p-6">
-        <div className="bg-red-900/30 border border-red-800 rounded px-4 py-3 text-sm text-red-300 font-mono">
-          {fetchError}
-        </div>
-      </div>
+      <ServerUnreachable detail={fetchError} />
     );
   }
 
