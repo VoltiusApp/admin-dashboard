@@ -15,6 +15,7 @@ import { SeatField } from "./SeatField";
 import { DangerZone } from "./DangerZone";
 import { HandleForm } from "./HandleForm";
 import { TwoFactorSection } from "./TwoFactorSection";
+import { SecurityDetails, type UserSecurity } from "./SecurityDetails";
 import { ResendVerificationButton } from "@/app/components/ResendVerificationButton";
 import { SessionsSection, type LoginSession } from "./SessionsSection";
 import { CopyButton } from "../../../CopyButton";
@@ -121,7 +122,7 @@ export default async function UserDetailPage({
   const meta = await getMeta();
   const selfHosted = meta.self_hosted;
 
-  const [userRes, devicesRes, flagsRes, churnRes, auditRes, teamsResult, sessionsResult] = await Promise.all(
+  const [userRes, devicesRes, flagsRes, churnRes, auditRes, teamsResult, sessionsResult, securityResult] = await Promise.all(
     [
       adminFetch(`/v1/admin/users/${id}`),
       adminFetch(`/v1/admin/users/${id}/devices`),
@@ -130,6 +131,7 @@ export default async function UserDetailPage({
       adminFetch(`/v1/admin/audit-log?target_id=${id}&limit=50`),
       adminGet<UserTeam[]>(`/v1/admin/users/${id}/teams`),
       adminGet<{ sessions: LoginSession[] }>(`/v1/admin/users/${id}/sessions`),
+      adminGet<UserSecurity>(`/v1/admin/users/${id}/security`),
     ]
   );
 
@@ -483,6 +485,18 @@ export default async function UserDetailPage({
       {user.two_factor_enabled !== undefined && (
         <Section title="two-factor authentication">
           <TwoFactorSection userId={user.id} enabled={user.two_factor_enabled} />
+          {/* Only with two-factor on: turning it off clears every factor. Left out on servers
+              without the endpoint (404); a failure says so, since an admin may be about to clear it. */}
+          {user.two_factor_enabled &&
+            ("data" in securityResult ? (
+              <SecurityDetails security={securityResult.data} />
+            ) : (
+              "error" in securityResult && (
+                <p className="mt-4 text-xs text-red-300">
+                  The second-factor details could not be loaded ({securityResult.error}).
+                </p>
+              )
+            ))}
         </Section>
       )}
 
