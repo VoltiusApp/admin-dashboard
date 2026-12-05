@@ -30,7 +30,7 @@ export function HandleForm({ userId, handle }: { userId: string; handle: string 
         </button>
       </div>
       {state.error && <p className="text-xs text-red-300">{state.error}</p>}
-      <p className="text-xs text-zinc-600">The old handle is retired for good and can't be reused.</p>
+      <p className="text-xs text-zinc-600">The old handle is retired for good and can&apos;t be reused.</p>
     </form>
   );
 }

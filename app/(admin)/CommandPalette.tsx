@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   adminApi,
-  type UserDetail,
+  downloadUsersCsv,
   type UserListRow,
 } from "@/app/lib/admin-client";
 import { usePresence } from "@/app/lib/use-presence";
@@ -81,18 +81,34 @@ export function CommandPalette() {
     staleTime: 30_000,
   });
 
+  // Recent users, read from localStorage each time the palette opens.
+  const [recent, setRecent] = useState<RecentUser[]>([]);
+
+  // Opening loads the recent list; closing clears the search. Done here, where
+  // the palette opens and closes, rather than in an effect reacting to `open`.
+  const openPalette = useCallback((next: boolean) => {
+    setOpen(next);
+    if (next) {
+      setRecent(loadRecent());
+    } else {
+      setQuery("");
+      setDebounced("");
+      setActiveValue("");
+    }
+  }, []);
+
   // Global hotkey.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        setOpen((v) => !v);
+        openPalette(!open);
       } else if (e.key === "Escape" && open) {
-        setOpen(false);
+        openPalette(false);
       }
     }
     function onOpenRequest() {
-      setOpen(true);
+      openPalette(true);
     }
     document.addEventListener("keydown", onKey);
     window.addEventListener(OPEN_PALETTE_EVENT, onOpenRequest);
@@ -100,16 +116,7 @@ export function CommandPalette() {
       document.removeEventListener("keydown", onKey);
       window.removeEventListener(OPEN_PALETTE_EVENT, onOpenRequest);
     };
-  }, [open]);
-
-  // Reset state when closing.
-  useEffect(() => {
-    if (!open) {
-      setQuery("");
-      setDebounced("");
-      setActiveValue("");
-    }
-  }, [open]);
+  }, [open, openPalette]);
 
   // Debounce search.
   useEffect(() => {
@@ -125,12 +132,6 @@ export function CommandPalette() {
     staleTime: 10_000,
   });
 
-  // Recent users.
-  const [recent, setRecent] = useState<RecentUser[]>([]);
-  useEffect(() => {
-    if (open) setRecent(loadRecent());
-  }, [open]);
-
   // Track active user → push to recent when one is opened in the right pane.
   useEffect(() => {
     if (activeUserQuery.data) {
@@ -142,7 +143,7 @@ export function CommandPalette() {
   }, [activeUserQuery.data]);
 
   // ─── Actions on the active user ─────────────────────────────────────────────
-  const onAction = useCallback(() => setOpen(false), []);
+  const onAction = useCallback(() => openPalette(false), [openPalette]);
 
   const banMutation = useMutation({
     mutationFn: ({ id, reason }: { id: string; reason: string }) =>
@@ -206,7 +207,7 @@ export function CommandPalette() {
   return (
     <div
       className="fixed inset-0 z-50 flex items-start justify-center pt-[12vh] px-4 bg-black/60 backdrop-blur-sm"
-      onClick={() => setOpen(false)}
+      onClick={() => openPalette(false)}
     >
       <Command
         loop
@@ -394,7 +395,7 @@ export function CommandPalette() {
               <CmdItem
                 value="action-export-csv"
                 onSelect={() => {
-                  window.location.href = "/api/admin/users/export";
+                  downloadUsersCsv();
                   onAction();
                 }}
                 icon="↓"
@@ -513,7 +514,6 @@ function PalettePreview({
   }
 
   const d = detailQuery.data;
-  const summary: Partial<UserDetail> = d ?? {};
   const fallback = cached;
 
   return (

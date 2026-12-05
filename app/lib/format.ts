@@ -43,8 +43,8 @@ export function formatMoney(cents: number, currency = "USD"): string {
 }
 
 /** "5m", "3h", "2d" — or "5m ago" with `ago`. Falls back to a date after 30 days. */
-export function relTime(iso: string, { ago = false } = {}): string {
-  const m = Math.floor((Date.now() - new Date(iso).getTime()) / 60_000);
+export function relTime(iso: string, { ago = false, now = Date.now() } = {}): string {
+  const m = Math.floor((now - new Date(iso).getTime()) / 60_000);
   const suffix = ago ? " ago" : "";
   if (m < 1) return "now";
   if (m < 60) return `${m}m${suffix}`;

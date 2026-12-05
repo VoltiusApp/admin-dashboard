@@ -367,3 +367,12 @@ export const adminApi = {
 };
 
 export { ApiError };
+
+/**
+ * Downloads every user as CSV. A route handler, not a page, so no router: the
+ * server answers with Content-Disposition: attachment, and a failure shows as
+ * the error response instead of being saved as a file.
+ */
+export function downloadUsersCsv(): void {
+  window.open("/api/admin/users/export", "_self");
+}

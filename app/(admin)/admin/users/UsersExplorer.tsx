@@ -1,16 +1,12 @@
 "use client";
 
 import { useInfiniteQuery, keepPreviousData } from "@tanstack/react-query";
-import {
-  flexRender,
-  getCoreRowModel,
-  useReactTable,
-  type ColumnDef,
-} from "@tanstack/react-table";
+import { flexRender, tableFeatures, useTable, type ColumnDef } from "@tanstack/react-table";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
   adminApi,
+  downloadUsersCsv,
   type UserListRow,
   type UsersResponse,
   type UsersQuery,
@@ -34,6 +30,9 @@ import {
 } from "@/app/components/ui";
 
 const NO_SELECTION: ReadonlySet<string> = new Set();
+
+// No sorting, filtering or paging in the table itself: the server does those.
+const features = tableFeatures({});
 
 function usePinnedUsers() {
   const [pinned, setPinned] = useState<Set<string>>(() => {
@@ -81,6 +80,16 @@ export function UsersExplorer({
   const sortRaw = searchParams.get("sort") === "last_seen_on" ? "last_seen_on" : "";
   const dirRaw = searchParams.get("dir");
   const dir = dirRaw === "asc" || dirRaw === "desc" ? dirRaw : "";
+
+  // The typed search follows the URL when the URL changes from elsewhere (a link,
+  // clearing a filter). Adjusted during render, not in an effect, and without a
+  // remount, so focus and typing survive a submit.
+  const [searchInput, setSearchInput] = useState(search);
+  const [syncedSearch, setSyncedSearch] = useState(search);
+  if (search !== syncedSearch) {
+    setSyncedSearch(search);
+    setSearchInput(search);
+  }
 
   const filters: UsersQuery = useMemo(
     () => ({
@@ -154,10 +163,6 @@ export function UsersExplorer({
     setSelected(next);
   };
 
-  // Local search input state (debounced via form submit).
-  const [searchInput, setSearchInput] = useState(search);
-  useEffect(() => setSearchInput(search), [search]);
-
   function updateParams(patch: Record<string, string | null>) {
     const next = new URLSearchParams(searchParams.toString());
     for (const [k, v] of Object.entries(patch)) {
@@ -195,7 +200,7 @@ export function UsersExplorer({
   // Only users still in the loaded list: a refetch can drop someone who stays ticked.
   const selectedRows = useMemo(() => sortedRows.filter((r) => selected.has(r.id)), [sortedRows, selected]);
 
-  const columns: ColumnDef<UserListRow>[] = useMemo(
+  const columns: ColumnDef<typeof features, UserListRow>[] = useMemo(
     () => [
       {
         id: "select",
@@ -399,11 +404,7 @@ export function UsersExplorer({
     [onlineSet, pinned, togglePin, sortRaw, dir, selected, sortedRows, bulkBusy]
   );
 
-  const table = useReactTable({
-    data: sortedRows,
-    columns,
-    getCoreRowModel: getCoreRowModel(),
-  });
+  const table = useTable({ features, columns, data: sortedRows });
 
   return (
     <div className="h-full grid grid-cols-1 xl:grid-cols-[minmax(0,660px)_1fr]">
@@ -425,10 +426,10 @@ export function UsersExplorer({
               {usersQuery.isFetching && <span className="text-zinc-600">syncing…</span>}
             </div>
           </div>
-          <a href="/api/admin/users/export" className={buttonClass("secondary", "sm")}>
+          <button type="button" onClick={downloadUsersCsv} className={buttonClass("secondary", "sm")}>
             <Download className="size-3.5" aria-hidden />
             CSV
-          </a>
+          </button>
         </div>
 
         {/* Search */}
@@ -436,7 +437,7 @@ export function UsersExplorer({
           className="px-5 pb-3"
           onSubmit={(e) => {
             e.preventDefault();
-            updateParams({ search: searchInput || null, page: null });
+            updateParams({ search: searchInput.trim() || null, page: null });
           }}
         >
           <div className="relative">
@@ -527,7 +528,7 @@ export function UsersExplorer({
                 const isPinned = pinned.has(u.id);
                 const showSeparator = idx === pinnedCount && pinnedCount > 0;
                 return (
-                  <>
+                  <Fragment key={u.id}>
                     {showSeparator && (
                       <tr key="separator">
                         <td colSpan={columns.length} className="px-3 py-1">
@@ -542,7 +543,7 @@ export function UsersExplorer({
                         isSelected ? "bg-cyan-500/[0.07]" : "hover:bg-raised/70"
                       } ${u.deleted_at ? "opacity-60" : ""}`}
                     >
-                      {row.getVisibleCells().map((cell, ci) => (
+                      {row.getAllCells().map((cell, ci) => (
                         <td
                           key={cell.id}
                           className={`px-3 py-2 ${cell.column.id === "email" ? "" : "whitespace-nowrap"} ${ci === 0 ? (isSelected ? "border-l-2 border-cyan-400" : isPinned ? "border-l-2 border-cyan-500/30" : "border-l-2 border-transparent") : ""}`}
@@ -554,7 +555,7 @@ export function UsersExplorer({
                         </td>
                       ))}
                     </tr>
-                  </>
+                  </Fragment>
                 );
               })}
             </tbody>

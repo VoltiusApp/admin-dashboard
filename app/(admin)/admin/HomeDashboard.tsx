@@ -156,6 +156,7 @@ export function HomeDashboard({
           !selfHosted && (
             <LsRefreshControl
               ls={lsData ?? null}
+              fetchedAt={ls.dataUpdatedAt}
               refreshing={refreshLs.isPending}
               onRefresh={() => refreshLs.mutate()}
             />
@@ -588,17 +589,26 @@ function Legend({ color, label }: { color: string; label: string }) {
 
 function LsRefreshControl({
   ls,
+  fetchedAt,
   refreshing,
   onRefresh,
 }: {
   ls: LsSummaryResponse | null;
+  /** When the dashboard last fetched the summary (React Query's dataUpdatedAt). */
+  fetchedAt: number;
   refreshing: boolean;
   onRefresh: () => void;
 }) {
   const refreshedAt = ls?.refreshed_at;
   const busy = refreshing || ls?.refreshing;
-  const fresh = refreshedAt ? relTime(refreshedAt, { ago: true }) : busy ? "refreshing…" : "never";
-  const stale = refreshedAt && Date.now() - new Date(refreshedAt).getTime() > 10 * 60_000;
+  // Both measured against the fetch, not the render clock: the label and the
+  // stale flag agree, and a render stays pure.
+  const fresh = refreshedAt
+    ? relTime(refreshedAt, { ago: true, now: fetchedAt })
+    : busy
+      ? "refreshing…"
+      : "never";
+  const stale = refreshedAt && fetchedAt - Date.parse(refreshedAt) > 10 * 60_000;
   return (
     <>
       <span className="text-xs text-zinc-500">
