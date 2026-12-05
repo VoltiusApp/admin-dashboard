@@ -33,6 +33,8 @@ export async function patchUserAction(userId: string, formData: FormData) {
   const offers = formData.has("trial_offers_present");
   const pro_trial_available = offers ? formData.has("pro_trial_available") : undefined;
   const teams_trial_available = offers ? formData.has("teams_trial_available") : undefined;
+  // Same marker trick: only a form that rendered the staff box may set it.
+  const is_admin = formData.has("staff_present") ? formData.has("is_admin") : undefined;
 
   await patchUser(userId, {
     ...(tier ? { tier } : {}),
@@ -43,6 +45,7 @@ export async function patchUserAction(userId: string, formData: FormData) {
     ...(unlimited_seats ? { unlimited_seats } : {}),
     ...(pro_trial_available !== undefined ? { pro_trial_available } : {}),
     ...(teams_trial_available !== undefined ? { teams_trial_available } : {}),
+    ...(is_admin !== undefined ? { is_admin } : {}),
     admin_override,
   });
 }

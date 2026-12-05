@@ -36,7 +36,7 @@ const ACTIONS: { value: string; label: string; action: Action }[] = [
  * Which selected users an action applies to, and why the others are skipped.
  * Mirrors what the single-user panel allows: trials are only extended while one
  * exists (the server would otherwise start a new one, which can expire a
- * comped plan), and admins are never banned in bulk.
+ * comped plan), and staff accounts are never banned in bulk.
  */
 function plan(action: Action, rows: UserListRow[]): { targets: UserListRow[]; skipped: string | null } {
   const keep = (pred: (r: UserListRow) => boolean, why: string) => {
@@ -52,7 +52,7 @@ function plan(action: Action, rows: UserListRow[]): { targets: UserListRow[]; sk
     case "unban":
       return keep((r) => r.is_banned, "not banned");
     case "ban":
-      return keep((r) => !r.is_banned && !r.is_admin, "admins or already banned");
+      return keep((r) => !r.is_banned && !r.is_admin, "staff accounts or already banned");
   }
 }
 

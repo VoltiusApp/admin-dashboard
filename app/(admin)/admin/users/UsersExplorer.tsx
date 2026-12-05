@@ -29,6 +29,7 @@ import {
   cx,
   Eyebrow,
   INPUT_CLASS,
+  StaffBadge,
   TierBadge,
 } from "@/app/components/ui";
 
@@ -276,7 +277,7 @@ export function UsersExplorer({
             <div className="min-w-0 max-w-[220px]">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="truncate text-white">{u.email}</span>
-                {u.is_admin && <Badge tone="amber">admin</Badge>}
+                {u.is_admin && <StaffBadge />}
               </div>
               <div className="flex items-center gap-1 min-w-0 text-xs text-zinc-500">
                 <span className="truncate font-mono">@{u.handle}</span>

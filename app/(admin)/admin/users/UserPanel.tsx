@@ -38,6 +38,7 @@ import {
   MUTED_LINK_CLASS,
   Notice,
   Section,
+  StaffBadge,
   TIER_TONE,
   type Tone,
 } from "@/app/components/ui";
@@ -255,7 +256,7 @@ export function UserPanel({ id }: { id: string }) {
             <div className="flex gap-1.5 mt-3">
               {user.deleted_at && <Badge tone="red">deleted</Badge>}
               {user.is_banned && <Badge tone="red">banned</Badge>}
-              {user.is_admin && <Badge tone="amber">admin</Badge>}
+              {user.is_admin && <StaffBadge />}
             </div>
           )}
         </div>

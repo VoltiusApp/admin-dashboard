@@ -19,6 +19,7 @@ import {
   CAPTION_CLASS,
   Eyebrow,
   Kbd,
+  StaffBadge,
   TierBadge,
 } from "@/app/components/ui";
 import { navItems, OPEN_PALETTE_EVENT } from "./nav";
@@ -534,9 +535,7 @@ function PalettePreview({
         {(d?.deleted_at ?? fallback?.deleted_at) && (
           <Badge tone="red">deleted</Badge>
         )}
-        {d?.is_admin && (
-          <Badge tone="amber">admin</Badge>
-        )}
+        {d?.is_admin && <StaffBadge />}
       </div>
 
       <FactLine label="Trial">{trialPreview(d?.trial_ends_at ?? fallback?.trial_ends_at ?? null, d?.trial_used ?? fallback?.trial_used ?? false)}</FactLine>

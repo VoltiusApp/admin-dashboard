@@ -36,6 +36,7 @@ import {
   PageHeader,
   Row,
   Section,
+  StaffBadge,
   TABLE_CLASS,
   TD_CLASS,
   TH_CLASS,
@@ -168,7 +169,7 @@ export default async function UserDetailPage({
               <TierBadge tier={user.subscription_tier} />
               {user.deleted_at && <Badge tone="red">deleted</Badge>}
               {user.is_banned && <Badge tone="red">banned</Badge>}
-              {user.is_admin && <Badge tone="amber">admin</Badge>}
+              {user.is_admin && <StaffBadge />}
               <span className="font-mono text-xs text-zinc-500">@{user.handle}</span>
             </span>
           }
@@ -318,6 +319,10 @@ export default async function UserDetailPage({
                 </Check>
               </>
             )}
+            <input type="hidden" name="staff_present" value="true" />
+            <Check name="is_admin" defaultChecked={user.is_admin}>
+              Staff account: left out of the promo funnel figures. Grants no rights.
+            </Check>
             <Check name="admin_override" value="true" defaultChecked={user.admin_override} warn>
               Admin override: Lemon Squeezy webhooks can&apos;t change this tier
             </Check>

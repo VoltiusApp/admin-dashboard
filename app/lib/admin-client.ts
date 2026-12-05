@@ -180,6 +180,8 @@ export interface PatchUserBody {
   unlimited_seats?: boolean;
   pro_trial_available?: boolean;
   teams_trial_available?: boolean;
+  /** Staff account: grants no rights, only leaves the promo funnel figures. */
+  is_admin?: boolean;
 }
 
 export interface DeleteResult {

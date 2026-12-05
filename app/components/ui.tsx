@@ -257,6 +257,18 @@ export const TIER_HEX: Record<string, string> = {
   business: "#34d399",
 };
 
+/**
+ * users.is_admin. It grants no rights: the admin API is gated by ADMIN_SECRET.
+ * It only keeps the account out of the overview's promo funnel figures.
+ */
+export function StaffBadge() {
+  return (
+    <Badge tone="amber" title="Staff account: left out of the promo funnel figures and of bulk bans">
+      staff
+    </Badge>
+  );
+}
+
 export function TierBadge({ tier }: { tier: string }) {
   return <Badge tone={TIER_TONE[tier] ?? "neutral"}>{tier}</Badge>;
 }
