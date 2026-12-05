@@ -1,4 +1,5 @@
-import { adminFetch } from "@/app/lib/admin-api";
+import { adminFetch, adminGet } from "@/app/lib/admin-api";
+import type { UserTeam } from "../../teams/teams-data";
 import { getMeta } from "@/app/lib/get-meta";
 import Link from "next/link";
 import {
@@ -13,7 +14,37 @@ import {
 import { SeatField } from "./SeatField";
 import { DangerZone } from "./DangerZone";
 import { HandleForm } from "./HandleForm";
+import { TwoFactorSection } from "./TwoFactorSection";
+import { SecurityDetails, type UserSecurity } from "./SecurityDetails";
+import { ResendVerificationButton } from "@/app/components/ResendVerificationButton";
+import { SessionsSection, type LoginSession } from "./SessionsSection";
 import { CopyButton } from "../../../CopyButton";
+import { ArrowLeft, ArrowUpRight } from "lucide-react";
+import { formatBytes, formatDate, formatDateTime } from "@/app/lib/format";
+import {
+  Badge,
+  buttonClass,
+  CAPTION_CLASS,
+  CHECKBOX_CLASS,
+  CHECKBOX_WARN_CLASS,
+  cx,
+  EmptyState,
+  Field,
+  INPUT_CLASS,
+  LINK_CLASS,
+  MUTED_LINK_CLASS,
+  Page,
+  PageHeader,
+  Row,
+  Section,
+  StaffBadge,
+  TABLE_CLASS,
+  TD_CLASS,
+  TH_CLASS,
+  TierBadge,
+  TierChange,
+  TR_CLASS,
+} from "@/app/components/ui";
 
 interface UserDetail {
   id: string;
@@ -44,6 +75,8 @@ interface UserDetail {
   email_verified?: boolean;
   email_verified_at?: string | null;
   email_undeliverable_at?: string | null;
+  // Absent from servers that predate two-factor sign-in.
+  two_factor_enabled?: boolean;
 }
 
 interface Device {
@@ -76,16 +109,8 @@ interface AuditEntry {
   created_at: string;
 }
 
-function formatBytes(b: number) {
-  if (b < 1024) return `${b} B`;
-  if (b < 1048576) return `${(b / 1024).toFixed(1)} KB`;
-  return `${(b / 1048576).toFixed(1)} MB`;
-}
-
-function fmt(iso: string) {
-  return new Date(iso).toLocaleString();
-}
-
+// Flags the dashboard always offers. The server stores any flag name, but no
+// server code reads user_feature_flags yet, so none of them has an effect.
 const KNOWN_FLAGS = ["unlimited_devices", "skip_rate_limit"];
 
 export default async function UserDetailPage({
@@ -94,21 +119,28 @@ export default async function UserDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const selfHosted = (await getMeta()).self_hosted;
+  const meta = await getMeta();
+  const selfHosted = meta.self_hosted;
 
-  const [userRes, devicesRes, flagsRes, churnRes, auditRes] = await Promise.all(
+  const [userRes, devicesRes, flagsRes, churnRes, auditRes, teamsResult, sessionsResult, securityResult] = await Promise.all(
     [
       adminFetch(`/v1/admin/users/${id}`),
       adminFetch(`/v1/admin/users/${id}/devices`),
       adminFetch(`/v1/admin/users/${id}/flags`),
       adminFetch(`/v1/admin/users/${id}/churn`),
       adminFetch(`/v1/admin/audit-log?target_id=${id}&limit=50`),
+      adminGet<UserTeam[]>(`/v1/admin/users/${id}/teams`),
+      adminGet<{ sessions: LoginSession[] }>(`/v1/admin/users/${id}/sessions`),
+      adminGet<UserSecurity>(`/v1/admin/users/${id}/security`),
     ]
   );
 
   if (!userRes.ok) {
     return (
-      <div className="p-6 text-red-400">User not found or fetch error.</div>
+      <Page>
+        <BackLink />
+        <EmptyState>User not found, or the server could not be reached.</EmptyState>
+      </Page>
     );
   }
 
@@ -119,6 +151,8 @@ export default async function UserDetailPage({
   const audit: AuditEntry[] = auditRes.ok ? await auditRes.json() : [];
 
   const flagMap = Object.fromEntries(flags.map((f) => [f.flag, f]));
+  // Known flags first, then anything else stored for this user (set through the API directly).
+  const flagNames = [...KNOWN_FLAGS, ...flags.map((f) => f.flag).filter((f) => !KNOWN_FLAGS.includes(f))];
   const totalBlob = devices.reduce((s, d) => s + d.size_bytes, 0);
 
   const patchUser = patchUserAction.bind(null, id);
@@ -126,100 +160,102 @@ export default async function UserDetailPage({
   const unbanUser = unbanUserAction.bind(null, id);
 
   return (
-    <div className="p-6 max-w-5xl space-y-8">
-      <div className="flex items-center gap-4">
-        <Link href="/admin/users" className="text-gray-500 hover:text-white text-sm">
-          ← Users
-        </Link>
-        <h1 className="text-xl font-bold text-white">{user.email}</h1>
-        {user.deleted_at && (
-          <span className="bg-red-900 text-red-200 text-xs px-2 py-0.5 rounded">
-            DELETED
-          </span>
-        )}
-        {user.is_banned && (
-          <span className="bg-red-900 text-red-300 text-xs px-2 py-0.5 rounded">
-            BANNED
-          </span>
-        )}
-        {user.is_admin && (
-          <span className="bg-yellow-900 text-yellow-300 text-xs px-2 py-0.5 rounded">
-            ADMIN
-          </span>
-        )}
+    <Page width="max-w-5xl">
+      <div className="space-y-4">
+        <BackLink />
+        <PageHeader
+          eyebrow="account"
+          title={user.email}
+          description={
+            <span className="flex flex-wrap items-center gap-2">
+              <TierBadge tier={user.subscription_tier} />
+              {user.deleted_at && <Badge tone="red">deleted</Badge>}
+              {user.is_banned && <Badge tone="red">banned</Badge>}
+              {user.is_admin && <StaffBadge />}
+              <span className="font-mono text-xs text-zinc-500">@{user.handle}</span>
+            </span>
+          }
+        />
       </div>
 
-      {/* Identity */}
-      <Section title="Identity">
-        <KV label="ID" value={user.id} mono />
-        <KV label="Account ID" value={user.account_id} mono />
-        <KV label="Handle" value={`@${user.handle}`} mono copy={user.handle} />
-        <HandleForm userId={user.id} handle={user.handle} />
-        <KV label="Email" value={user.email} />
-        {user.email_verified !== undefined && (
-          <div className="flex items-center gap-4 text-sm py-0.5">
-            <span className="text-gray-500 w-28 shrink-0">Verification</span>
-            {user.email_verified ? (
-              <span className="bg-green-900 text-green-300 text-xs px-2 py-0.5 rounded">
-                VERIFIED
-                {user.email_verified_at && (
-                  <span className="text-green-500 ml-1">
-                    {new Date(user.email_verified_at).toLocaleDateString()}
-                  </span>
-                )}
-              </span>
-            ) : (
-              <span className="bg-gray-800 text-gray-400 text-xs px-2 py-0.5 rounded">
-                NOT VERIFIED
-              </span>
-            )}
-            {!user.email_verified && user.email_undeliverable_at && (
-              <span
-                className="bg-red-900 text-red-300 text-xs px-2 py-0.5 rounded"
-                title={`Bounced ${fmt(user.email_undeliverable_at)}`}
-              >
-                UNDELIVERABLE
-              </span>
-            )}
-            <form
-              action={async () => {
-                "use server";
-                await setEmailVerifiedAction(id, !user.email_verified);
-              }}
-            >
-              <button
-                type="submit"
-                className={`text-xs px-3 py-1 rounded ${
-                  user.email_verified
-                    ? "bg-gray-800 text-gray-400 hover:bg-gray-700"
-                    : "bg-green-900 text-green-300 hover:bg-green-800"
-                }`}
-              >
-                {user.email_verified ? "Mark as unverified" : "Mark email as verified"}
-              </button>
-            </form>
-          </div>
-        )}
-        <KV label="Created" value={fmt(user.created_at)} />
-        {/* A calendar date, not an instant — shown as-is rather than through
-            fmt(), which would render a misleading local midnight. */}
-        <KV
-          label="Last seen"
-          value={user.last_seen_on ?? "— not seen since tracking shipped"}
-        />
+      <Section title="identity">
+        <div className="divide-y divide-line">
+          <Row label="User ID">
+            <Mono value={user.id} copyLabel="user id" />
+          </Row>
+          <Row label="Account ID">
+            <Mono value={user.account_id} copyLabel="account id" />
+          </Row>
+          <Row label="Handle">
+            <div className="space-y-3">
+              <Mono value={`@${user.handle}`} copy={user.handle} copyLabel="handle" />
+              <HandleForm userId={user.id} handle={user.handle} />
+            </div>
+          </Row>
+          <Row
+            label="Email"
+            actions={
+              user.email_verified !== undefined && (
+                <>
+                  {/* Hidden only when the server says it sends no mail; older servers omit the field. */}
+                  {!user.email_verified && meta.email_delivery !== false && (
+                    <ResendVerificationButton userId={user.id} email={user.email} />
+                  )}
+                  <form
+                    action={async () => {
+                      "use server";
+                      await setEmailVerifiedAction(id, !user.email_verified);
+                    }}
+                  >
+                    <button
+                      type="submit"
+                      className={buttonClass(user.email_verified ? "secondary" : "success", "sm")}
+                    >
+                      {user.email_verified ? "Mark as unverified" : "Mark as verified"}
+                    </button>
+                  </form>
+                </>
+              )
+            }
+          >
+            <span className="flex flex-wrap items-center gap-2">
+              {user.email}
+              {user.email_verified !== undefined &&
+                (user.email_verified ? (
+                  <Badge tone="emerald">
+                    verified
+                    {user.email_verified_at && <span className="opacity-70">{formatDate(user.email_verified_at)}</span>}
+                  </Badge>
+                ) : (
+                  <Badge>not verified</Badge>
+                ))}
+              {!user.email_verified && user.email_undeliverable_at && (
+                <Badge tone="red" title={`Bounced ${formatDateTime(user.email_undeliverable_at)}`}>
+                  undeliverable
+                </Badge>
+              )}
+            </span>
+          </Row>
+          <Row label="Created">{formatDateTime(user.created_at)}</Row>
+          {/* A calendar date, not an instant — shown as-is rather than through
+              formatDateTime(), which would render a misleading local midnight. */}
+          <Row label="Last seen">
+            {user.last_seen_on ?? <span className="text-zinc-500">not seen since tracking shipped</span>}
+          </Row>
+        </div>
       </Section>
 
-      {/* Subscription */}
-      <Section title="Subscription">
-        <form action={patchUser} className="flex flex-col gap-3">
-          <div className="grid grid-cols-2 gap-4">
-            <Field label="Tier">
+      <Section title="subscription">
+        <form action={patchUser} className="space-y-6">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <Field label="Tier" htmlFor="tier">
               {/* React resets the form after the action and never updates a select's defaultValue; the key remounts it. */}
               <select
+                id="tier"
                 key={user.subscription_tier}
                 name="tier"
                 defaultValue={user.subscription_tier}
-                className="w-full bg-gray-900 border border-gray-700 rounded px-2 py-1 text-sm text-white"
+                className={INPUT_CLASS}
               >
                 <option value="free">free</option>
                 <option value="pro">pro</option>
@@ -227,15 +263,16 @@ export default async function UserDetailPage({
                 <option value="business">business</option>
               </select>
             </Field>
-            <Field label="Discount %">
+            <Field label="Discount %" htmlFor="discount_pct">
               <input
+                id="discount_pct"
                 name="discount_pct"
                 type="number"
                 min={1}
                 max={100}
                 defaultValue={user.discount_pct ?? ""}
                 placeholder="—"
-                className="w-full bg-gray-900 border border-gray-700 rounded px-2 py-1 text-sm text-white"
+                className={INPUT_CLASS}
               />
             </Field>
             <SeatField
@@ -246,33 +283,70 @@ export default async function UserDetailPage({
               }
             />
           </div>
-          <div className="flex items-center gap-2 text-sm text-gray-400 flex-wrap">
-            <span>Trial used:</span>
-            <span className={user.trial_used ? "text-gray-300" : "text-green-400"}>
-              {user.trial_used ? "yes" : "no"}
-            </span>
-            {user.trial_ends_at ? (
+
+          {user.ls_customer_id && (
+            <p className="text-sm">
+              <span className="text-zinc-500 mr-2">Lemon Squeezy customer</span>
+              <a
+                href={`https://app.lemonsqueezy.com/customers/${user.ls_customer_id}`}
+                target="_blank"
+                rel="noreferrer"
+                className={`${LINK_CLASS} font-mono text-xs inline-flex items-center gap-1`}
+              >
+                {user.ls_customer_id}
+                <ArrowUpRight className="size-3.5" aria-hidden />
+              </a>
+            </p>
+          )}
+
+          <Field label="Internal notes" htmlFor="admin_notes" hint="Only admins see these.">
+            <textarea
+              id="admin_notes"
+              name="admin_notes"
+              defaultValue={user.admin_notes ?? ""}
+              rows={3}
+              className={cx(INPUT_CLASS, "resize-y")}
+            />
+          </Field>
+
+          <div className="space-y-2.5">
+            {!selfHosted && user.pro_trial_available !== undefined && (
               <>
-                <span>— ends {new Date(user.trial_ends_at).toLocaleDateString()}</span>
-                <form
-                  action={async () => {
-                    "use server";
-                    await clearTrialAction(id);
-                  }}
-                >
-                  <button
-                    type="submit"
-                    className="text-xs text-red-500 hover:text-red-400 underline"
-                  >
-                    Clear
-                  </button>
-                </form>
+                <input type="hidden" name="trial_offers_present" value="true" />
+                <Check name="pro_trial_available" defaultChecked={user.pro_trial_available}>
+                  Pro trial offer available
+                </Check>
+                <Check name="teams_trial_available" defaultChecked={user.teams_trial_available}>
+                  Teams trial offer available
+                </Check>
               </>
-            ) : (
-              <span className="text-gray-600">no trial set</span>
             )}
+            <input type="hidden" name="staff_present" value="true" />
+            <Check name="is_admin" defaultChecked={user.is_admin}>
+              Staff account: left out of the promo funnel figures. Grants no rights.
+            </Check>
+            <Check name="admin_override" value="true" defaultChecked={user.admin_override} warn>
+              Admin override: Lemon Squeezy webhooks can&apos;t change this tier
+            </Check>
           </div>
-          <div className="flex items-center gap-2">
+
+          <button type="submit" className={buttonClass("primary")}>
+            Save changes
+          </button>
+        </form>
+
+        <div className="mt-6 pt-6 border-t border-line flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="text-sm">
+            <p className={`${CAPTION_CLASS} mb-1`}>Trial</p>
+            <p className="text-zinc-300 flex flex-wrap items-center gap-2">
+              {user.trial_ends_at ? `ends ${formatDate(user.trial_ends_at)}` : <span className="text-zinc-500">no trial set</span>}
+              <span className="text-zinc-600">·</span>
+              <span className={user.trial_used ? "text-zinc-400" : "text-emerald-300"}>
+                {user.trial_used ? "trial used" : "trial unused"}
+              </span>
+            </p>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
             <form
               action={async (fd: FormData) => {
                 "use server";
@@ -281,216 +355,248 @@ export default async function UserDetailPage({
               }}
               className="flex gap-2 items-center"
             >
-              <label className="text-xs text-gray-500">Set trial to</label>
               <input
                 name="days"
                 type="number"
                 min={1}
                 max={3650}
                 placeholder="days"
-                className="w-20 bg-gray-900 border border-gray-700 rounded px-2 py-1 text-sm text-white"
+                aria-label="Trial length in days from now"
+                className={cx(INPUT_CLASS, "w-24")}
               />
-              <label className="text-xs text-gray-500">days from now</label>
-              <button
-                type="submit"
-                className="bg-gray-700 hover:bg-gray-600 text-white text-xs px-3 py-1.5 rounded"
-              >
-                Set
+              <button type="submit" className={buttonClass("secondary")}>
+                Set trial
               </button>
             </form>
-          </div>
-          {user.ls_customer_id && (
-            <div className="text-sm">
-              <span className="text-gray-500 mr-2">LS Customer:</span>
-              <a
-                href={`https://app.lemonsqueezy.com/customers/${user.ls_customer_id}`}
-                target="_blank"
-                rel="noreferrer"
-                className="text-blue-400 hover:underline font-mono text-xs"
+            {user.trial_ends_at && (
+              <form
+                action={async () => {
+                  "use server";
+                  await clearTrialAction(id);
+                }}
               >
-                {user.ls_customer_id}
-              </a>
-            </div>
-          )}
-          <Field label="Internal notes">
-            <textarea
-              name="admin_notes"
-              defaultValue={user.admin_notes ?? ""}
-              rows={3}
-              className="w-full bg-gray-900 border border-gray-700 rounded px-2 py-1 text-sm text-white resize-none"
-            />
-          </Field>
-          {!selfHosted && user.pro_trial_available !== undefined && (
-            <div className="flex flex-col gap-1">
-              <input type="hidden" name="trial_offers_present" value="true" />
-              <div className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  name="pro_trial_available"
-                  id="pro_trial_available"
-                  defaultChecked={user.pro_trial_available}
-                  className="accent-green-400"
-                />
-                <label htmlFor="pro_trial_available" className="text-xs text-gray-400 select-none">
-                  Pro trial offer available
-                </label>
-              </div>
-              <div className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  name="teams_trial_available"
-                  id="teams_trial_available"
-                  defaultChecked={user.teams_trial_available}
-                  className="accent-green-400"
-                />
-                <label htmlFor="teams_trial_available" className="text-xs text-gray-400 select-none">
-                  Teams trial offer available
-                </label>
-              </div>
-            </div>
-          )}
-          <div className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              name="admin_override"
-              id="admin_override"
-              value="true"
-              defaultChecked={user.admin_override}
-              className="accent-yellow-400"
-            />
-            <label htmlFor="admin_override" className="text-xs text-yellow-400 select-none">
-              Admin override — block Lemon Squeezy webhooks from changing this tier
-            </label>
+                <button type="submit" className={buttonClass("danger")}>
+                  Clear
+                </button>
+              </form>
+            )}
           </div>
-          <div>
-            <button
-              type="submit"
-              className="bg-gray-700 hover:bg-gray-600 text-white text-sm px-4 py-1.5 rounded"
-            >
-              Save
-            </button>
-          </div>
-        </form>
+        </div>
       </Section>
 
-      {/* Ban / Unban */}
-      <Section title="Ban">
+      {/* Hidden on servers without the team endpoints (404). */}
+      {!("missing" in teamsResult) && (
+        <Section title="teams" flush>
+          {"error" in teamsResult ? (
+            <EmptyState>Teams could not be loaded ({teamsResult.error}).</EmptyState>
+          ) : teamsResult.data.length === 0 ? (
+            <EmptyState>Not in any team.</EmptyState>
+          ) : (
+            <table className={TABLE_CLASS}>
+              <thead>
+                <tr>
+                  <th className={TH_CLASS}>Team</th>
+                  <th className={TH_CLASS}>Roles</th>
+                  {!selfHosted && <th className={TH_CLASS}>Plan</th>}
+                  <th className={TH_CLASS}>Joined</th>
+                </tr>
+              </thead>
+              <tbody>
+                {teamsResult.data.map((t) => (
+                  <tr key={t.team_id} className={TR_CLASS}>
+                    <td className={TD_CLASS}>
+                      <Link href={`/admin/teams/${t.team_id}`} className={LINK_CLASS}>
+                        {t.name}
+                      </Link>
+                      {t.is_billing_owner && <span className="ml-1.5"><Badge tone="emerald">billing</Badge></span>}
+                    </td>
+                    <td className={TD_CLASS}>
+                      <span className="flex flex-wrap gap-1.5">
+                        {t.roles.length === 0 ? (
+                          <span className="text-zinc-600">none</span>
+                        ) : (
+                          t.roles.map((r) => (
+                            <Badge key={r} tone={r === "owner" ? "amber" : "neutral"}>
+                              {r}
+                            </Badge>
+                          ))
+                        )}
+                      </span>
+                    </td>
+                    {!selfHosted && (
+                      <td className={TD_CLASS}>
+                        <TierBadge tier={t.seat_plan} />
+                      </td>
+                    )}
+                    <td className={`${TD_CLASS} text-zinc-500 whitespace-nowrap`}>{formatDate(t.joined_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Section>
+      )}
+
+      <Section title="ban" tone={user.is_banned ? "danger" : "default"}>
         {user.is_banned ? (
-          <div className="flex flex-col gap-2">
-            <p className="text-xs text-red-400">
-              Banned: {user.ban_reason ?? "no reason given"}
-              {user.banned_at && (
-                <span className="text-gray-500 ml-2">— {fmt(user.banned_at)}</span>
-              )}
-            </p>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="text-sm">
+              <p className="text-red-200">{user.ban_reason ?? "no reason given"}</p>
+              {user.banned_at && <p className="text-xs text-zinc-500 mt-1">{formatDateTime(user.banned_at)}</p>}
+            </div>
             <form
               action={async () => {
                 "use server";
                 await unbanUser();
               }}
             >
-              <button
-                type="submit"
-                className="bg-green-900 hover:bg-green-800 text-green-300 text-xs px-3 py-1.5 rounded"
-              >
+              <button type="submit" className={buttonClass("success")}>
                 Unban
               </button>
             </form>
           </div>
         ) : (
-          <form action={banUser} className="flex gap-2 items-center">
+          <form action={banUser} className="flex flex-col sm:flex-row gap-2">
             <input
               name="reason"
               placeholder="Ban reason"
+              aria-label="Ban reason"
               required
-              className="bg-gray-900 border border-gray-700 rounded px-2 py-1 text-xs text-white w-64"
+              className={cx(INPUT_CLASS, "sm:max-w-sm")}
             />
-            <button
-              type="submit"
-              className="bg-red-900 hover:bg-red-800 text-red-300 text-xs px-3 py-1.5 rounded"
-            >
+            <button type="submit" className={buttonClass("danger")}>
               Ban
             </button>
           </form>
         )}
       </Section>
 
-      {/* Feature Flags */}
-      <Section title="Feature Flags">
-        <div className="flex flex-col gap-2">
-          {KNOWN_FLAGS.map((flag) => {
+      {/* Hidden on servers without the admin session endpoints (404). */}
+      {!("missing" in sessionsResult) && (
+        <Section title="signed-in devices" flush>
+          {"error" in sessionsResult ? (
+            <EmptyState>Sessions could not be loaded ({sessionsResult.error}).</EmptyState>
+          ) : (
+            <SessionsSection userId={user.id} sessions={sessionsResult.data.sessions} />
+          )}
+        </Section>
+      )}
+
+      {user.two_factor_enabled !== undefined && (
+        <Section title="two-factor authentication">
+          <TwoFactorSection userId={user.id} enabled={user.two_factor_enabled} />
+          {/* Only with two-factor on: turning it off clears every factor. Left out on servers
+              without the endpoint (404); a failure says so, since an admin may be about to clear it. */}
+          {user.two_factor_enabled &&
+            ("data" in securityResult ? (
+              <SecurityDetails security={securityResult.data} />
+            ) : (
+              "error" in securityResult && (
+                <p className="mt-4 text-xs text-red-300">
+                  The second-factor details could not be loaded ({securityResult.error}).
+                </p>
+              )
+            ))}
+        </Section>
+      )}
+
+      <Section
+        title="feature flags"
+        right={
+          <Badge tone="amber" title="The server stores these flags but does not read them">
+            not enforced
+          </Badge>
+        }
+      >
+        {!flagsRes.ok ? (
+          <EmptyState>Flags could not be loaded from this server ({flagsRes.status}).</EmptyState>
+        ) : (
+        <>
+        <p className="text-sm text-zinc-500 mb-4">
+          The server stores these flags but no server code reads them yet, so switching one
+          changes nothing for this user. The switches only record a value.
+        </p>
+        <div className="divide-y divide-line">
+          {flagNames.map((flag) => {
             const current = flagMap[flag];
             const enabled = current?.enabled ?? false;
             return (
-              <div key={flag} className="flex items-center gap-4">
-                <span className="text-sm text-gray-300 w-40 font-mono">
-                  {flag}
-                </span>
-                <form
-                  action={async () => {
-                    "use server";
-                    await setFlagAction(id, flag, !enabled);
-                  }}
-                >
-                  <button
-                    type="submit"
-                    className={`text-xs px-3 py-1 rounded ${
-                      enabled
-                        ? "bg-green-900 text-green-300 hover:bg-green-800"
-                        : "bg-gray-800 text-gray-500 hover:bg-gray-700"
-                    }`}
+              <Row
+                key={flag}
+                label={flag.replaceAll("_", " ")}
+                actions={
+                  <form
+                    action={async () => {
+                      "use server";
+                      await setFlagAction(id, flag, !enabled);
+                    }}
                   >
-                    {enabled ? "ON" : "OFF"}
-                  </button>
-                </form>
-                {current && (
-                  <span className="text-xs text-gray-600">
-                    set {new Date(current.set_at).toLocaleDateString()}
-                  </span>
-                )}
-              </div>
+                    <button
+                      type="submit"
+                      role="switch"
+                      aria-checked={enabled}
+                      aria-label={flag}
+                      className={`relative inline-flex h-6 w-11 items-center rounded-full border transition-colors ${
+                        enabled ? "bg-cyan-500 border-cyan-400" : "bg-raised border-line-strong"
+                      }`}
+                    >
+                      <span
+                        className={cx(
+                          "inline-block size-4 rounded-full transition-transform",
+                          enabled ? "translate-x-6 bg-white" : "translate-x-1 bg-zinc-400"
+                        )}
+                      />
+                    </button>
+                  </form>
+                }
+              >
+                <span className="font-mono text-xs text-zinc-400">
+                  {flag}
+                  {current && (
+                    <span className="text-zinc-600 ml-2">
+                      {current.enabled ? "on" : "off"} since {formatDate(current.set_at)} by {current.set_by}
+                    </span>
+                  )}
+                </span>
+              </Row>
             );
           })}
         </div>
+        </>
+        )}
       </Section>
 
-      {/* Sync Blobs */}
       <Section
-        title={`Sync Blobs — ${formatBytes(totalBlob)} total across ${devices.length} device(s)`}
+        title="sync blobs"
+        flush
+        right={
+          <span className="text-xs text-zinc-500 tabular-nums">
+            {formatBytes(totalBlob)} across {devices.length} device{devices.length === 1 ? "" : "s"}
+          </span>
+        }
       >
         {devices.length === 0 ? (
-          <p className="text-sm text-gray-600">No devices.</p>
+          <EmptyState>No devices.</EmptyState>
         ) : (
-          <table className="w-full text-xs">
+          <table className={TABLE_CLASS}>
             <thead>
-              <tr className="text-left text-gray-500 border-b border-gray-800">
-                <th className="pb-1 pr-4 font-normal">Device ID</th>
-                <th className="pb-1 pr-4 font-normal">Size</th>
-                <th className="pb-1 pr-4 font-normal">Last sync</th>
-                <th className="pb-1 font-normal">Metadata</th>
+              <tr>
+                <th className={TH_CLASS}>Device ID</th>
+                <th className={TH_CLASS}>Size</th>
+                <th className={TH_CLASS}>Last sync</th>
+                <th className={TH_CLASS}>Metadata</th>
               </tr>
             </thead>
             <tbody>
               {devices.map((d) => (
-                <tr
-                  key={d.device_id}
-                  className="border-b border-gray-900 align-top"
-                >
-                  <td className="py-1.5 pr-4 font-mono text-gray-300">
-                    {d.device_id}
-                  </td>
-                  <td className="py-1.5 pr-4 text-gray-400">
-                    {formatBytes(d.size_bytes)}
-                  </td>
-                  <td className="py-1.5 pr-4 text-gray-500">
-                    {fmt(d.updated_at)}
-                  </td>
-                  <td className="py-1.5 text-gray-600 max-w-xs break-all">
+                <tr key={d.device_id} className={TR_CLASS}>
+                  <td className={`${TD_CLASS} font-mono text-xs text-zinc-300`}>{d.device_id}</td>
+                  <td className={`${TD_CLASS} text-zinc-400 tabular-nums`}>{formatBytes(d.size_bytes)}</td>
+                  <td className={`${TD_CLASS} text-zinc-500`}>{formatDateTime(d.updated_at)}</td>
+                  <td className={`${TD_CLASS} text-zinc-500 max-w-xs break-all`}>
                     <details>
-                      <summary className="cursor-pointer hover:text-gray-400">
-                        expand
-                      </summary>
-                      <pre className="mt-1 text-gray-500 whitespace-pre-wrap">
+                      <summary className="cursor-pointer text-xs hover:text-zinc-300">expand</summary>
+                      <pre className="mt-2 text-xs text-zinc-500 whitespace-pre-wrap font-mono">
                         {JSON.stringify(d.metadata, null, 2)}
                       </pre>
                     </details>
@@ -502,31 +608,26 @@ export default async function UserDetailPage({
         )}
       </Section>
 
-      {/* Churn History */}
-      <Section title="Churn History">
+      <Section title="churn history" flush>
         {churn.length === 0 ? (
-          <p className="text-sm text-gray-600">No churn events.</p>
+          <EmptyState>No churn events.</EmptyState>
         ) : (
-          <table className="w-full text-xs">
+          <table className={TABLE_CLASS}>
             <thead>
-              <tr className="text-left text-gray-500 border-b border-gray-800">
-                <th className="pb-1 pr-4 font-normal">From</th>
-                <th className="pb-1 pr-4 font-normal">To</th>
-                <th className="pb-1 pr-4 font-normal">Reason</th>
-                <th className="pb-1 font-normal">Date</th>
+              <tr>
+                <th className={TH_CLASS}>Change</th>
+                <th className={TH_CLASS}>Reason</th>
+                <th className={TH_CLASS}>Date</th>
               </tr>
             </thead>
             <tbody>
               {churn.map((c) => (
-                <tr key={c.id} className="border-b border-gray-900">
-                  <td className="py-1.5 pr-4 text-gray-400">{c.from_tier}</td>
-                  <td className="py-1.5 pr-4 text-gray-400">{c.to_tier}</td>
-                  <td className="py-1.5 pr-4 text-gray-500">
-                    {c.reason ?? "—"}
+                <tr key={c.id} className={TR_CLASS}>
+                  <td className={TD_CLASS}>
+                    <TierChange from={c.from_tier} to={c.to_tier} />
                   </td>
-                  <td className="py-1.5 text-gray-600">
-                    {fmt(c.created_at)}
-                  </td>
+                  <td className={`${TD_CLASS} text-zinc-400`}>{c.reason ?? "—"}</td>
+                  <td className={`${TD_CLASS} text-zinc-500 whitespace-nowrap`}>{formatDateTime(c.created_at)}</td>
                 </tr>
               ))}
             </tbody>
@@ -534,8 +635,7 @@ export default async function UserDetailPage({
         )}
       </Section>
 
-      {/* Danger zone */}
-      <Section title="Danger Zone">
+      <Section title="danger zone" tone="danger">
         <DangerZone
           userId={user.id}
           email={user.email}
@@ -545,98 +645,99 @@ export default async function UserDetailPage({
         />
       </Section>
 
-      {/* Audit Log */}
-      <Section title="Audit Log">
+      <Section
+        title="audit log"
+        flush
+        right={
+          <Link href={`/admin/audit?target_id=${user.id}`} className={MUTED_LINK_CLASS}>
+            Open full log →
+          </Link>
+        }
+      >
         {audit.length === 0 ? (
-          <p className="text-sm text-gray-600">No audit entries.</p>
+          <EmptyState>No audit entries.</EmptyState>
         ) : (
-          <table className="w-full text-xs">
+          <table className={TABLE_CLASS}>
             <thead>
-              <tr className="text-left text-gray-500 border-b border-gray-800">
-                <th className="pb-1 pr-4 font-normal">Action</th>
-                <th className="pb-1 pr-4 font-normal">Detail</th>
-                <th className="pb-1 pr-4 font-normal">Admin</th>
-                <th className="pb-1 font-normal">Date</th>
+              <tr>
+                <th className={TH_CLASS}>Action</th>
+                <th className={TH_CLASS}>Detail</th>
+                <th className={TH_CLASS}>Admin</th>
+                <th className={TH_CLASS}>Date</th>
               </tr>
             </thead>
             <tbody>
               {audit.map((a) => (
-                <tr key={a.id} className="border-b border-gray-900">
-                  <td className="py-1.5 pr-4 font-mono text-gray-300">
-                    {a.action}
-                  </td>
-                  <td className="py-1.5 pr-4 text-gray-500 max-w-xs break-all">
+                <tr key={a.id} className={TR_CLASS}>
+                  <td className={`${TD_CLASS} font-mono text-xs text-zinc-200`}>{a.action}</td>
+                  <td className={`${TD_CLASS} font-mono text-xs text-zinc-500 max-w-xs break-all`}>
                     {JSON.stringify(a.detail)}
                   </td>
-                  <td className="py-1.5 pr-4 text-gray-600 text-xs">
-                    {a.admin_email}
-                  </td>
-                  <td className="py-1.5 text-gray-600">
-                    {fmt(a.created_at)}
-                  </td>
+                  <td className={`${TD_CLASS} text-zinc-500 text-xs`}>{a.admin_email}</td>
+                  <td className={`${TD_CLASS} text-zinc-500 text-xs whitespace-nowrap`}>{formatDateTime(a.created_at)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         )}
       </Section>
-    </div>
+    </Page>
   );
 }
 
-function Section({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
+function BackLink() {
   return (
-    <div>
-      <h2 className="text-xs font-bold text-gray-500 uppercase tracking-widest mb-3">
-        {title}
-      </h2>
-      <div className="bg-gray-900/40 border border-gray-800 rounded p-4">
-        {children}
-      </div>
-    </div>
+    <Link
+      href="/admin/users"
+      className="inline-flex items-center gap-1.5 text-sm text-zinc-500 hover:text-white transition-colors"
+    >
+      <ArrowLeft className="size-4" aria-hidden />
+      Users
+    </Link>
   );
 }
 
-function KV({
-  label,
+function Mono({
   value,
-  mono,
   copy,
+  copyLabel,
 }: {
-  label: string;
   value: string;
-  mono?: boolean;
   /** Exact text to copy, when it differs from the displayed value. */
   copy?: string;
+  copyLabel: string;
 }) {
   return (
-    <div className="flex items-center gap-4 text-sm py-0.5">
-      <span className="text-gray-500 w-28 shrink-0">{label}</span>
-      <span className={`text-gray-200 ${mono ? "font-mono text-xs" : ""}`}>
-        {value}
-      </span>
-      {copy && <CopyButton value={copy} label={label.toLowerCase()} />}
-    </div>
+    <span className="inline-flex items-center gap-2 font-mono text-xs text-zinc-300 break-all">
+      {value}
+      <CopyButton value={copy ?? value} label={copyLabel} />
+    </span>
   );
 }
 
-function Field({
-  label,
+function Check({
+  name,
+  value,
+  defaultChecked,
+  warn,
   children,
 }: {
-  label: string;
+  name: string;
+  value?: string;
+  defaultChecked?: boolean;
+  warn?: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <div>
-      <label className="block text-xs text-gray-500 mb-1">{label}</label>
-      {children}
-    </div>
+    <label className="flex items-center gap-2.5 text-sm select-none cursor-pointer">
+      <input
+        type="checkbox"
+        name={name}
+        value={value}
+        defaultChecked={defaultChecked}
+        className={warn ? CHECKBOX_WARN_CLASS : CHECKBOX_CLASS}
+      />
+      <span className={warn ? "text-amber-200" : "text-zinc-300"}>{children}</span>
+    </label>
   );
 }
