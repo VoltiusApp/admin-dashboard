@@ -5,7 +5,7 @@ import { adminApi, type ServerMeta } from "./admin-client";
 
 const FALLBACK: ServerMeta = { self_hosted: true, billing_enabled: false };
 
-/// Cached server metadata (whether the backend has Lemon Squeezy configured).
+/// Cached server metadata (whether the backend has billing (Stripe) configured).
 /// Falls back to "self-hosted" so the UI degrades gracefully if /v1/meta is
 /// unreachable — i.e. we never show billing widgets we can't back up.
 export function useMeta(): ServerMeta {

@@ -17,9 +17,9 @@ import Link from "next/link";
 import { toast } from "sonner";
 import {
   adminApi,
-  type LsMetrics,
-  type LsRecentOrder,
-  type LsSummaryResponse,
+  type BillingMetrics,
+  type BillingRecentOrder,
+  type BillingSummaryResponse,
   type OverviewResponse,
 } from "@/app/lib/admin-client";
 import { useMeta } from "@/app/lib/use-meta";
@@ -52,21 +52,21 @@ export function HomeDashboard({
     refetchInterval: 60_000,
   });
 
-  const ls = useQuery({
-    queryKey: ["ls-summary"],
-    queryFn: () => adminApi.lemonsqueezy.summary(),
+  const billingQ = useQuery({
+    queryKey: ["billing-summary"],
+    queryFn: () => adminApi.billing.summary(),
     refetchInterval: 60_000,
     enabled: !selfHosted,
   });
 
-  const refreshLs = useMutation({
-    mutationFn: () => adminApi.lemonsqueezy.summary({ refresh: true }),
+  const refreshBilling = useMutation({
+    mutationFn: () => adminApi.billing.summary({ refresh: true }),
     onSuccess: (data) => {
-      qc.setQueryData(["ls-summary"], data);
-      if (data.last_error) toast.error(`LS refresh: ${data.last_error}`);
-      else toast.success("Lemon Squeezy data refreshed");
+      qc.setQueryData(["billing-summary"], data);
+      if (data.last_error) toast.error(`Stripe refresh: ${data.last_error}`);
+      else toast.success("Stripe data refreshed");
     },
-    onError: () => toast.error("LS refresh failed"),
+    onError: () => toast.error("Stripe refresh failed"),
   });
 
   const data = overview.data;
@@ -74,9 +74,9 @@ export function HomeDashboard({
     return <div className="p-6 text-red-400 text-sm">Failed to load overview.</div>;
   }
 
-  const lsData = ls.data;
-  const lsMetrics = lsData?.metrics ?? null;
-  const lsCurrency = lsMetrics?.currency ?? "USD";
+  const billingData = billingQ.data;
+  const billingMetrics = billingData?.metrics ?? null;
+  const billingCurrency = billingMetrics?.currency ?? "USD";
 
   // Build merged signups-vs-churn series for the line chart.
   const series = data.signups_series.map((s, i) => ({
@@ -117,17 +117,17 @@ export function HomeDashboard({
           <p className="text-xs text-gray-600 mt-1">
             {selfHosted
               ? "Activity from local DB · self-hosted mode"
-              : "Revenue from Lemon Squeezy · activity from local DB"}
+              : "Revenue from Stripe · activity from local DB"}
             {overview.isFetching && (
               <span className="ml-2 text-gray-700">syncing…</span>
             )}
           </p>
         </div>
         {!selfHosted && (
-          <LsRefreshControl
-            ls={lsData ?? null}
-            refreshing={refreshLs.isPending}
-            onRefresh={() => refreshLs.mutate()}
+          <BillingRefreshControl
+            billing={billingData ?? null}
+            refreshing={refreshBilling.isPending}
+            onRefresh={() => refreshBilling.mutate()}
           />
         )}
       </div>
@@ -137,25 +137,25 @@ export function HomeDashboard({
         {!selfHosted && (
           <>
             <HeroCard
-              label="MRR · live from LS"
-              value={lsMetrics ? formatMoney(lsMetrics.mrr_cents, lsCurrency) : "—"}
+              label="MRR · live from Stripe"
+              value={billingMetrics ? formatMoney(billingMetrics.mrr_cents, billingCurrency) : "—"}
               sub={
-                lsMetrics
-                  ? `${formatMoney(lsMetrics.mrr_cents * 12, lsCurrency)}/yr ARR`
-                  : ls.isLoading
+                billingMetrics
+                  ? `${formatMoney(billingMetrics.mrr_cents * 12, billingCurrency)}/yr ARR`
+                  : billingQ.isLoading
                     ? "loading…"
-                    : lsData?.last_error
+                    : billingData?.last_error
                       ? "error — see refresh"
                       : "no data yet"
               }
               accent="green"
             />
             <HeroCard
-              label="Paying subscribers · LS"
-              value={lsMetrics?.paying_count ?? "—"}
+              label="Paying subscribers · Stripe"
+              value={billingMetrics?.paying_count ?? "—"}
               sub={
-                lsMetrics
-                  ? `${lsMetrics.on_trial_count} on trial · ${lsMetrics.past_due_count} past due`
+                billingMetrics
+                  ? `${billingMetrics.on_trial_count} on trial · ${billingMetrics.past_due_count} past due`
                   : "—"
               }
               accent="blue"
@@ -192,47 +192,47 @@ export function HomeDashboard({
         />
       </div>
 
-      {/* LS secondary row: revenue, failed, refunds, subscription mix */}
+      {/* Stripe secondary row: revenue, failed, refunds, subscription mix */}
       {!selfHosted && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           <HeroCard
-            label="Revenue this month · LS"
+            label="Revenue this month · Stripe"
             value={
-              lsMetrics
-                ? formatMoney(lsMetrics.revenue_this_month_cents, lsCurrency)
+              billingMetrics
+                ? formatMoney(billingMetrics.revenue_this_month_cents, billingCurrency)
                 : "—"
             }
             sub="paid orders since 1st"
             accent="green"
           />
           <HeroCard
-            label="Failed payments (30d) · LS"
-            value={lsMetrics?.failed_payments_30d ?? "—"}
+            label="Failed payments (30d) · Stripe"
+            value={billingMetrics?.failed_payments_30d ?? "—"}
             sub="failed subscription invoices"
             accent={
-              lsMetrics && lsMetrics.failed_payments_30d > 0 ? "red" : "neutral"
+              billingMetrics && billingMetrics.failed_payments_30d > 0 ? "red" : "neutral"
             }
           />
           <HeroCard
-            label="Refunds (30d) · LS"
+            label="Refunds (30d) · Stripe"
             value={
-              lsMetrics ? formatMoney(lsMetrics.refunds_30d_cents, lsCurrency) : "—"
+              billingMetrics ? formatMoney(billingMetrics.refunds_30d_cents, billingCurrency) : "—"
             }
             sub="refunded amount"
             accent={
-              lsMetrics && lsMetrics.refunds_30d_cents > 0 ? "yellow" : "neutral"
+              billingMetrics && billingMetrics.refunds_30d_cents > 0 ? "yellow" : "neutral"
             }
           />
           <HeroCard
-            label="MRR split · LS"
+            label="MRR split · Stripe"
             value={
-              lsMetrics
-                ? formatMoney(lsMetrics.mrr_monthly_cents, lsCurrency)
+              billingMetrics
+                ? formatMoney(billingMetrics.mrr_monthly_cents, billingCurrency)
                 : "—"
             }
             sub={
-              lsMetrics
-                ? `monthly · annual ${formatMoney(lsMetrics.mrr_annual_cents, lsCurrency)} (norm.)`
+              billingMetrics
+                ? `monthly · annual ${formatMoney(billingMetrics.mrr_annual_cents, billingCurrency)} (norm.)`
                 : "—"
             }
           />
@@ -338,31 +338,31 @@ export function HomeDashboard({
       {/* Subscription health + tier distribution + housekeeping */}
       <div className={`grid grid-cols-1 ${selfHosted ? "lg:grid-cols-2" : "lg:grid-cols-3"} gap-4`}>
         {!selfHosted && (
-          <Section title="Subscription health · LS">
-            {!lsMetrics ? (
+          <Section title="Subscription health · Stripe">
+            {!billingMetrics ? (
               <EmptyChart
-                label={lsData?.last_error ?? "Loading from Lemon Squeezy…"}
+                label={billingData?.last_error ?? "Loading from Stripe…"}
               />
             ) : (
               <ul className="space-y-2 text-xs">
                 <MetricRow
                   label="Active"
-                  value={lsMetrics.paying_count.toLocaleString()}
+                  value={billingMetrics.paying_count.toLocaleString()}
                 />
                 <MetricRow
                   label="On trial"
-                  value={lsMetrics.on_trial_count.toLocaleString()}
+                  value={billingMetrics.on_trial_count.toLocaleString()}
                 />
                 <MetricRow
                   label="Past due"
-                  value={lsMetrics.past_due_count.toLocaleString()}
-                  accent={lsMetrics.past_due_count > 0 ? "red" : undefined}
+                  value={billingMetrics.past_due_count.toLocaleString()}
+                  accent={billingMetrics.past_due_count > 0 ? "red" : undefined}
                 />
                 <MetricRow
                   label="Cancelled (still active until period end)"
-                  value={lsMetrics.cancelled_active_count.toLocaleString()}
+                  value={billingMetrics.cancelled_active_count.toLocaleString()}
                   accent={
-                    lsMetrics.cancelled_active_count > 0 ? "yellow" : undefined
+                    billingMetrics.cancelled_active_count > 0 ? "yellow" : undefined
                   }
                 />
               </ul>
@@ -437,30 +437,30 @@ export function HomeDashboard({
         </Section>
       </div>
 
-      {/* Recent orders (LS) */}
+      {/* Recent orders (Stripe) */}
       {!selfHosted && (
         <Section
-          title="Recent orders · live from Lemon Squeezy"
+          title="Recent orders · live from Stripe"
           right={
             <Link
-              href="https://app.lemonsqueezy.com/orders"
+              href="https://dashboard.stripe.com/payments"
               target="_blank"
               rel="noreferrer"
               className="text-[10px] text-gray-500 hover:text-white"
             >
-              View in LS →
+              View in Stripe →
             </Link>
           }
         >
-          {!lsMetrics ? (
+          {!billingMetrics ? (
             <p className="text-xs text-gray-600">
-              {lsData?.last_error ?? "Loading…"}
+              {billingData?.last_error ?? "Loading…"}
             </p>
-          ) : lsMetrics.recent_orders.length === 0 ? (
+          ) : billingMetrics.recent_orders.length === 0 ? (
             <p className="text-xs text-gray-600">No orders yet.</p>
           ) : (
             <ul className="text-xs divide-y divide-gray-900">
-              {lsMetrics.recent_orders.map((o) => (
+              {billingMetrics.recent_orders.map((o) => (
                 <OrderRow key={o.id} order={o} />
               ))}
             </ul>
@@ -728,19 +728,19 @@ function DarkTooltip({
   );
 }
 
-function LsRefreshControl({
-  ls,
+function BillingRefreshControl({
+  billing,
   refreshing,
   onRefresh,
 }: {
-  ls: LsSummaryResponse | null;
+  billing: BillingSummaryResponse | null;
   refreshing: boolean;
   onRefresh: () => void;
 }) {
-  const refreshedAt = ls?.refreshed_at;
+  const refreshedAt = billing?.refreshed_at;
   const fresh = refreshedAt
     ? relTime(refreshedAt)
-    : ls?.refreshing
+    : billing?.refreshing
       ? "refreshing…"
       : "never";
   const stale =
@@ -748,7 +748,7 @@ function LsRefreshControl({
   return (
     <div className="text-[10px] text-gray-600 font-mono flex items-center gap-3">
       <span>
-        LS data:{" "}
+        Stripe data:{" "}
         <span className={stale ? "text-yellow-500" : "text-gray-400"}>
           {fresh}
         </span>
@@ -756,16 +756,16 @@ function LsRefreshControl({
       <button
         type="button"
         onClick={onRefresh}
-        disabled={refreshing || ls?.refreshing}
+        disabled={refreshing || billing?.refreshing}
         className="border border-gray-800 hover:border-gray-600 text-gray-400 hover:text-white px-2 py-0.5 rounded disabled:opacity-50"
       >
-        {refreshing || ls?.refreshing ? "refreshing…" : "refresh"}
+        {refreshing || billing?.refreshing ? "refreshing…" : "refresh"}
       </button>
     </div>
   );
 }
 
-function OrderRow({ order }: { order: LsRecentOrder }) {
+function OrderRow({ order }: { order: BillingRecentOrder }) {
   const statusColor: Record<string, string> = {
     paid: "text-green-400",
     refunded: "text-yellow-400",

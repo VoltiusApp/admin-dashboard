@@ -29,8 +29,12 @@ interface UserDetail {
   banned_at: string | null;
   admin_notes: string | null;
   discount_pct: number | null;
-  ls_customer_id: string | null;
-  ls_subscription_id: string | null;
+  billing_customer_id: string | null;
+  billing_subscription_id: string | null;
+  billing_provider: string | null;
+  billing_scheduled_tier?: string | null;
+  billing_scheduled_at?: string | null;
+  stripe_dashboard_url: string | null;
   admin_override: boolean;
   created_at: string;
   seat_count: number | null;
@@ -299,17 +303,34 @@ export default async function UserDetailPage({
               </button>
             </form>
           </div>
-          {user.ls_customer_id && (
+          {user.billing_customer_id && (
             <div className="text-sm">
-              <span className="text-gray-500 mr-2">LS Customer:</span>
-              <a
-                href={`https://app.lemonsqueezy.com/customers/${user.ls_customer_id}`}
-                target="_blank"
-                rel="noreferrer"
-                className="text-blue-400 hover:underline font-mono text-xs"
-              >
-                {user.ls_customer_id}
-              </a>
+              <span className="text-gray-500 mr-2">Billing customer:</span>
+              {user.stripe_dashboard_url ? (
+                <a
+                  href={user.stripe_dashboard_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-blue-400 hover:underline font-mono text-xs"
+                >
+                  {user.billing_customer_id}
+                </a>
+              ) : (
+                <span className="font-mono text-xs">{user.billing_customer_id}</span>
+              )}
+              {user.billing_provider && (
+                <span className="text-gray-500 ml-3">
+                  Provider: <span className="text-gray-300">{user.billing_provider}</span>
+                </span>
+              )}
+              {user.billing_scheduled_tier && user.billing_scheduled_at && (
+                <span className="text-gray-500 ml-3">
+                  Scheduled:{" "}
+                  <span className="text-gray-300">
+                    {user.billing_scheduled_tier} on {new Date(user.billing_scheduled_at).toLocaleDateString()}
+                  </span>
+                </span>
+              )}
             </div>
           )}
           <Field label="Internal notes">
@@ -359,7 +380,7 @@ export default async function UserDetailPage({
               className="accent-yellow-400"
             />
             <label htmlFor="admin_override" className="text-xs text-yellow-400 select-none">
-              Admin override — block Lemon Squeezy webhooks from changing this tier
+              Admin override — block billing webhooks from changing this tier
             </label>
           </div>
           <div>

@@ -12,7 +12,7 @@ export interface UserListRow {
   is_banned: boolean;
   is_admin: boolean;
   created_at: string;
-  ls_customer_id: string | null;
+  billing_customer_id: string | null;
   total_blob_bytes: number;
   device_count: number;
   last_churn_at: string | null;
@@ -46,8 +46,12 @@ export interface UserDetail {
   banned_at: string | null;
   admin_notes: string | null;
   discount_pct: number | null;
-  ls_customer_id: string | null;
-  ls_subscription_id: string | null;
+  billing_customer_id: string | null;
+  billing_subscription_id: string | null;
+  billing_provider: string | null;
+  billing_scheduled_tier?: string | null;
+  billing_scheduled_at?: string | null;
+  stripe_dashboard_url: string | null;
   admin_override: boolean;
   created_at: string;
   seat_count: number | null;
@@ -114,7 +118,7 @@ export interface OverviewResponse {
   trial_to_paid_30d?: number;
 }
 
-export interface LsRecentOrder {
+export interface BillingRecentOrder {
   id: string;
   email: string | null;
   status: string;
@@ -124,7 +128,7 @@ export interface LsRecentOrder {
   refunded: boolean;
 }
 
-export interface LsMetrics {
+export interface BillingMetrics {
   mrr_cents: number;
   mrr_monthly_cents: number;
   mrr_annual_cents: number;
@@ -135,12 +139,12 @@ export interface LsMetrics {
   revenue_this_month_cents: number;
   refunds_30d_cents: number;
   failed_payments_30d: number;
-  recent_orders: LsRecentOrder[];
+  recent_orders: BillingRecentOrder[];
   currency: string;
 }
 
-export interface LsSummaryResponse {
-  metrics: LsMetrics | null;
+export interface BillingSummaryResponse {
+  metrics: BillingMetrics | null;
   refreshed_at: string | null;
   last_error: string | null;
   refreshing: boolean;
@@ -272,10 +276,10 @@ export const adminApi = {
   meta: {
     get: fetchMeta,
   },
-  lemonsqueezy: {
+  billing: {
     summary: (opts: { refresh?: boolean } = {}) =>
-      request<LsSummaryResponse>(
-        `/lemonsqueezy/summary${opts.refresh ? "?refresh=true" : ""}`
+      request<BillingSummaryResponse>(
+        `/billing/summary${opts.refresh ? "?refresh=true" : ""}`
       ),
   },
   users: {
