@@ -32,6 +32,8 @@ interface UserDetail {
   billing_customer_id: string | null;
   billing_subscription_id: string | null;
   billing_provider: string | null;
+  billing_scheduled_tier?: string | null;
+  billing_scheduled_at?: string | null;
   stripe_dashboard_url: string | null;
   admin_override: boolean;
   created_at: string;
@@ -319,6 +321,14 @@ export default async function UserDetailPage({
               {user.billing_provider && (
                 <span className="text-gray-500 ml-3">
                   Provider: <span className="text-gray-300">{user.billing_provider}</span>
+                </span>
+              )}
+              {user.billing_scheduled_tier && user.billing_scheduled_at && (
+                <span className="text-gray-500 ml-3">
+                  Scheduled:{" "}
+                  <span className="text-gray-300">
+                    {user.billing_scheduled_tier} on {new Date(user.billing_scheduled_at).toLocaleDateString()}
+                  </span>
                 </span>
               )}
             </div>

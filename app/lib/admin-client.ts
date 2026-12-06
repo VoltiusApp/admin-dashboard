@@ -49,6 +49,8 @@ export interface UserDetail {
   billing_customer_id: string | null;
   billing_subscription_id: string | null;
   billing_provider: string | null;
+  billing_scheduled_tier?: string | null;
+  billing_scheduled_at?: string | null;
   stripe_dashboard_url: string | null;
   admin_override: boolean;
   created_at: string;

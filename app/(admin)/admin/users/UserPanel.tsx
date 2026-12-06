@@ -317,6 +317,11 @@ export function UserPanel({ id }: { id: string }) {
           <Fact label="Provider">
             {user.billing_provider ?? <span className="text-gray-600">—</span>}
           </Fact>
+          {user.billing_scheduled_tier && user.billing_scheduled_at && (
+            <Fact label="Scheduled">
+              {user.billing_scheduled_tier} on {new Date(user.billing_scheduled_at).toLocaleDateString()}
+            </Fact>
+          )}
         </div>
 
         {/* Ban / unban */}
