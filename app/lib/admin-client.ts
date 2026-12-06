@@ -13,7 +13,6 @@ export interface UserListRow {
   is_admin: boolean;
   created_at: string;
   billing_customer_id: string | null;
-  billing_provider: string | null;
   total_blob_bytes: number;
   device_count: number;
   last_churn_at: string | null;

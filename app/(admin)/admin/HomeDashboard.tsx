@@ -59,7 +59,7 @@ export function HomeDashboard({
     enabled: !selfHosted,
   });
 
-  const refreshLs = useMutation({
+  const refreshBilling = useMutation({
     mutationFn: () => adminApi.billing.summary({ refresh: true }),
     onSuccess: (data) => {
       qc.setQueryData(["billing-summary"], data);
@@ -76,7 +76,7 @@ export function HomeDashboard({
 
   const billingData = billingQ.data;
   const billingMetrics = billingData?.metrics ?? null;
-  const lsCurrency = billingMetrics?.currency ?? "USD";
+  const billingCurrency = billingMetrics?.currency ?? "USD";
 
   // Build merged signups-vs-churn series for the line chart.
   const series = data.signups_series.map((s, i) => ({
@@ -126,8 +126,8 @@ export function HomeDashboard({
         {!selfHosted && (
           <BillingRefreshControl
             billing={billingData ?? null}
-            refreshing={refreshLs.isPending}
-            onRefresh={() => refreshLs.mutate()}
+            refreshing={refreshBilling.isPending}
+            onRefresh={() => refreshBilling.mutate()}
           />
         )}
       </div>
@@ -138,10 +138,10 @@ export function HomeDashboard({
           <>
             <HeroCard
               label="MRR · live from Stripe"
-              value={billingMetrics ? formatMoney(billingMetrics.mrr_cents, lsCurrency) : "—"}
+              value={billingMetrics ? formatMoney(billingMetrics.mrr_cents, billingCurrency) : "—"}
               sub={
                 billingMetrics
-                  ? `${formatMoney(billingMetrics.mrr_cents * 12, lsCurrency)}/yr ARR`
+                  ? `${formatMoney(billingMetrics.mrr_cents * 12, billingCurrency)}/yr ARR`
                   : billingQ.isLoading
                     ? "loading…"
                     : billingData?.last_error
@@ -199,7 +199,7 @@ export function HomeDashboard({
             label="Revenue this month · Stripe"
             value={
               billingMetrics
-                ? formatMoney(billingMetrics.revenue_this_month_cents, lsCurrency)
+                ? formatMoney(billingMetrics.revenue_this_month_cents, billingCurrency)
                 : "—"
             }
             sub="paid orders since 1st"
@@ -216,7 +216,7 @@ export function HomeDashboard({
           <HeroCard
             label="Refunds (30d) · Stripe"
             value={
-              billingMetrics ? formatMoney(billingMetrics.refunds_30d_cents, lsCurrency) : "—"
+              billingMetrics ? formatMoney(billingMetrics.refunds_30d_cents, billingCurrency) : "—"
             }
             sub="refunded amount"
             accent={
@@ -227,12 +227,12 @@ export function HomeDashboard({
             label="MRR split · Stripe"
             value={
               billingMetrics
-                ? formatMoney(billingMetrics.mrr_monthly_cents, lsCurrency)
+                ? formatMoney(billingMetrics.mrr_monthly_cents, billingCurrency)
                 : "—"
             }
             sub={
               billingMetrics
-                ? `monthly · annual ${formatMoney(billingMetrics.mrr_annual_cents, lsCurrency)} (norm.)`
+                ? `monthly · annual ${formatMoney(billingMetrics.mrr_annual_cents, billingCurrency)} (norm.)`
                 : "—"
             }
           />
