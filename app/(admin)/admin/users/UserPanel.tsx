@@ -294,19 +294,28 @@ export function UserPanel({ id }: { id: string }) {
             />
           </Fact>
           <Fact label="Signed up">{fmt(user.created_at)}</Fact>
-          <Fact label="LS customer">
-            {user.ls_customer_id ? (
-              <a
-                href={`https://app.lemonsqueezy.com/customers/${user.ls_customer_id}`}
-                target="_blank"
-                rel="noreferrer"
-                className="text-blue-400 hover:underline font-mono"
-              >
-                {user.ls_customer_id.slice(0, 12)}…
-              </a>
+          <Fact label="Billing customer">
+            {user.billing_customer_id ? (
+              user.stripe_dashboard_url ? (
+                <a
+                  href={user.stripe_dashboard_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-blue-400 hover:underline font-mono"
+                >
+                  {user.billing_customer_id.slice(0, 12)}…
+                </a>
+              ) : (
+                <span className="font-mono">
+                  {user.billing_customer_id.slice(0, 12)}…
+                </span>
+              )
             ) : (
               <span className="text-gray-600">—</span>
             )}
+          </Fact>
+          <Fact label="Provider">
+            {user.billing_provider ?? <span className="text-gray-600">—</span>}
           </Fact>
         </div>
 
