@@ -113,7 +113,7 @@ export default async function ChurnPage({
             <StatCard
               label="Other changes"
               value={(events.length - toFree).toLocaleString()}
-              sub="trial ends, upgrades, tier swaps"
+              sub="downgrades between paid tiers"
               tone="violet"
             />
           </div>

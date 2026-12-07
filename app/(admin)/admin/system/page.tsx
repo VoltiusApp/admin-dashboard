@@ -70,18 +70,16 @@ const SETTINGS: { label: string; read: (m: ServerMeta) => { on?: boolean; text: 
     }),
   },
   {
-    // The server applies it only while it sends no email (routes/auth.rs).
     label: "Handles from email",
     read: (m) => {
       if (m.handles_from_email === undefined) return { text: "" };
-      const effective = m.handles_from_email && !m.email_delivery;
       return {
-        on: effective,
-        text: effective
-          ? "New accounts get a handle from their email address, or a generated one if that is taken or invalid."
-          : m.handles_from_email
-            ? "Switched on, but it has no effect while the server sends email. New accounts get a generated handle."
-            : "New accounts get a generated handle.",
+        on: m.handles_from_email,
+        text: !m.handles_from_email
+          ? "New accounts get a generated handle."
+          : m.email_delivery
+            ? "New accounts get a handle from their email address once they verify it, unless they picked one."
+            : "New accounts get a handle from their email address, or a generated one if that is taken or invalid.",
       };
     },
   },
