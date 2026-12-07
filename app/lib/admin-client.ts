@@ -180,6 +180,8 @@ export interface PatchUserBody {
   unlimited_seats?: boolean;
   pro_trial_available?: boolean;
   teams_trial_available?: boolean;
+  /** Staff account: grants no rights, only leaves the promo funnel figures. */
+  is_admin?: boolean;
 }
 
 export interface DeleteResult {
@@ -250,6 +252,12 @@ export interface ServerMeta {
   self_hosted: boolean;
   billing_enabled: boolean;
   handles_from_email?: boolean;
+  // Optional: older servers leave them out, and the fallback when /v1/meta is unreachable has none.
+  registration_enabled?: boolean;
+  team_invites_enabled?: boolean;
+  two_factor?: boolean;
+  passkeys?: boolean;
+  email_delivery?: boolean;
 }
 
 export async function fetchMeta(): Promise<ServerMeta> {
@@ -359,3 +367,12 @@ export const adminApi = {
 };
 
 export { ApiError };
+
+/**
+ * Downloads every user as CSV. A route handler, not a page, so no router: the
+ * server answers with Content-Disposition: attachment, and a failure shows as
+ * the error response instead of being saved as a file.
+ */
+export function downloadUsersCsv(): void {
+  window.open("/api/admin/users/export", "_self");
+}

@@ -1,0 +1,37 @@
+name: check
+
+# Types and lint on every pull request. The docker workflow only runs after a
+# merge to main, so without this a PR is never checked at all.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      # Reads the pnpm version from packageManager in package.json.
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # next-env.d.ts imports route types from .next/, which only a build or typegen creates.
+      - name: Typecheck
+        run: |
+          pnpm exec next typegen
+          pnpm exec tsc --noEmit
+
+      - name: Lint
+        run: pnpm lint
