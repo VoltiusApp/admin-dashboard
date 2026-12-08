@@ -4,10 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { adminApi } from "./admin-client";
 
-/**
- * Live online-users tracker. Refetches every 15s so the dot stays roughly
- * in sync with the server's PresenceMap (live SSE subscribers).
- */
+/** Online users from the server's `user_presence` table, refetched every 15s. */
 export function usePresence() {
   const query = useQuery({
     queryKey: ["presence"],
