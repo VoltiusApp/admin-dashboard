@@ -167,6 +167,8 @@ export default async function SystemPage() {
   const versions = [...new Set(builds.map((b) => b.labels.version ?? "—"))];
   const shas = [...new Set(builds.map((b) => b.labels.sha).filter((sha): sha is string => !!sha && sha !== "unknown"))];
   const pool = poolInUse(instances, health);
+  const unanswered = instances?.filter((i) => i.error) ?? [];
+  const noInstance = instances?.length === 0;
   const blobBytes = samples && metric(samples, "voltius_sync_blobs_bytes")[0]?.value;
   const byStatus = samples ? sumBy(samples, "voltius_http_requests_total", "status") : new Map<string, number>();
   const total = [...byStatus.values()].reduce((a, b) => a + b, 0);
@@ -231,6 +233,19 @@ export default async function SystemPage() {
         </Notice>
       )}
 
+      {noInstance && (
+        <Notice tone="warning" title="No instance reported">
+          The server lists no instance with a fresh lease, so there are no version, pool or request numbers to show.
+        </Notice>
+      )}
+
+      {unanswered.length > 0 && (
+        <Notice tone="warning" title={`${unanswered.length} ${unanswered.length === 1 ? "instance" : "instances"} not answering`}>
+          Numbers from an instance that does not answer are missing from the totals. During a rolling deploy, an instance
+          still on an older release answers 404.
+        </Notice>
+      )}
+
       {instances && instances.length > 0 && (
         <Section title="instances" flush>
           <table className={TABLE_CLASS}>
@@ -283,7 +298,7 @@ export default async function SystemPage() {
         </Section>
       )}
 
-      {samples && (
+      {samples && !noInstance && (
         <Section
           title="requests since start"
           flush
@@ -359,21 +374,35 @@ interface PathStats {
   avgMs: number | null;
 }
 
-/** The 15 busiest routes, with 5xx count and mean duration from the histogram. */
+/** The 15 busiest routes over every instance, with 5xx count and mean duration from the histogram. */
 function topPaths(samples: Sample[]): PathStats[] {
-  const stats = new Map<string, PathStats>();
-  const key = (s: Sample) => `${s.labels.method} ${s.labels.path}`;
-  for (const s of metric(samples, "voltius_http_requests_total")) {
-    const entry = stats.get(key(s)) ?? { method: s.labels.method ?? "", path: s.labels.path ?? "", count: 0, errors: 0, avgMs: null };
-    entry.count += s.value;
-    if (s.labels.status?.startsWith("5")) entry.errors += s.value;
-    stats.set(key(s), entry);
+  const stats = new Map<string, PathStats & { seconds: number; timed: number }>();
+  for (const s of samples) {
+    const key = `${s.labels.method} ${s.labels.path}`;
+    const entry = stats.get(key) ?? {
+      method: s.labels.method ?? "",
+      path: s.labels.path ?? "",
+      count: 0,
+      errors: 0,
+      avgMs: null,
+      seconds: 0,
+      timed: 0,
+    };
+    if (s.name === "voltius_http_requests_total") {
+      entry.count += s.value;
+      if (s.labels.status?.startsWith("5")) entry.errors += s.value;
+    } else if (s.name === "voltius_http_request_duration_seconds_sum") {
+      entry.seconds += s.value;
+    } else if (s.name === "voltius_http_request_duration_seconds_count") {
+      entry.timed += s.value;
+    } else {
+      continue;
+    }
+    stats.set(key, entry);
   }
-  const sum = new Map(metric(samples, "voltius_http_request_duration_seconds_sum").map((s) => [key(s), s.value]));
-  for (const s of metric(samples, "voltius_http_request_duration_seconds_count")) {
-    const entry = stats.get(key(s));
-    const total = sum.get(key(s));
-    if (entry && total !== undefined && s.value > 0) entry.avgMs = (total / s.value) * 1000;
-  }
-  return [...stats.values()].sort((a, b) => b.count - a.count).slice(0, 15);
+  return [...stats.values()]
+    .filter((e) => e.count > 0)
+    .map(({ seconds, timed, ...e }) => ({ ...e, avgMs: timed > 0 ? (seconds / timed) * 1000 : null }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 15);
 }
