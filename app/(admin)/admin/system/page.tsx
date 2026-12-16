@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { adminFetch, API_URL } from "@/app/lib/admin-api";
 import { getMeta } from "@/app/lib/get-meta";
 import type { ServerMeta } from "@/app/lib/admin-client";
@@ -13,6 +14,7 @@ import {
   Section,
   StatCard,
   DATE_TD_CLASS,
+  MUTED_LINK_CLASS,
   TABLE_CLASS,
   TD_CLASS,
   TH_CLASS,
@@ -346,7 +348,14 @@ export default async function SystemPage() {
         </Section>
       )}
 
-      <Section title="server settings">
+      <Section
+        title="server settings"
+        right={
+          <Link href="/admin/settings" className={MUTED_LINK_CLASS}>
+            Change in Settings
+          </Link>
+        }
+      >
         <div className="divide-y divide-line">
           {SETTINGS.map(({ label, read }) => {
             const { on, text } = read(meta);

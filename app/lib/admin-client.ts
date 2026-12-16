@@ -376,3 +376,29 @@ export { ApiError };
 export function downloadUsersCsv(): void {
   window.open("/api/admin/users/export", "_self");
 }
+
+// ─── Settings (GET/PUT /v1/admin/settings) ──────────────────────────────────
+
+/** Where a setting's value comes from. The environment always wins and is read-only here. */
+export type SettingSource = "env" | "database" | "default";
+
+export interface ServerSetting {
+  key: string;
+  group: "features" | "email" | "rate_limits";
+  kind: "flag" | "text" | "number" | "choice" | "secret";
+  /** For `choice`. */
+  options?: string[];
+  source: SettingSource;
+  /** Never sent for a secret. */
+  value: string | null;
+  /** Whether the setting has a value; all a secret reveals. */
+  set: boolean;
+  /** A saved value the environment overrides; it applies again once the variable is gone. */
+  shadowed: boolean;
+}
+
+export interface SettingsResponse {
+  /** Secrets can only be saved when the server has TOTP_ENC_KEY. */
+  secrets_available: boolean;
+  settings: ServerSetting[];
+}

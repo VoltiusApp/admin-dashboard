@@ -5,6 +5,7 @@ import {
   LayoutDashboard,
   MailWarning,
   Server,
+  SlidersHorizontal,
   SquareTerminal,
   TrendingDown,
   Users,
@@ -29,6 +30,7 @@ export function navItems(meta: Pick<ServerMeta, "handles_from_email">): NavItem[
     { href: "/admin/audit", label: "Audit log", icon: History },
     { href: "/admin/email", label: "Email", icon: MailWarning },
     { href: "/admin/system", label: "System", icon: Server },
+    { href: "/admin/settings", label: "Settings", icon: SlidersHorizontal },
   ];
   if (meta.handles_from_email) {
     items.push({ href: "/admin/handles", label: "Handles", icon: AtSign });
