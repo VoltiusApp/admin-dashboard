@@ -5,10 +5,15 @@ import { SESSION_COOKIE, verifySession } from "@/app/lib/session";
 export const API_URL = process.env.ADMIN_API_URL ?? "http://localhost:8080";
 const ADMIN_SECRET = process.env.ADMIN_SECRET ?? "";
 
+/** The signed-in admin's email, or null when the session doesn't verify. */
+export async function adminSessionEmail(): Promise<string | null> {
+  const cookieStore = await cookies();
+  return verifySession(cookieStore.get(SESSION_COOKIE)?.value);
+}
+
 /** Backend auth headers for the signed-in admin, or null when the session doesn't verify. */
 export async function adminAuthHeaders(): Promise<Headers | null> {
-  const cookieStore = await cookies();
-  const email = await verifySession(cookieStore.get(SESSION_COOKIE)?.value);
+  const email = await adminSessionEmail();
   if (!email) return null;
   return new Headers({ "X-Admin-Key": ADMIN_SECRET, "X-Admin-Email": email });
 }
