@@ -35,6 +35,7 @@ export default async function SettingsPage() {
   const { settings, secrets_available } = result.data;
   const features = settings.filter((s) => s.group === "features");
   const email = settings.filter((s) => s.group === "email");
+  const rateLimits = settings.filter((s) => s.group === "rate_limits");
   const adminEmail = await adminSessionEmail();
 
   return (
@@ -61,6 +62,15 @@ export default async function SettingsPage() {
           }
         />
       </Section>
+      {rateLimits.length > 0 && (
+        <Section title="Rate limits">
+          <SettingsForm
+            settings={rateLimits}
+            secretsAvailable={secrets_available}
+            note="A changed limit applies from the next request on every server instance."
+          />
+        </Section>
+      )}
     </Page>
   );
 }

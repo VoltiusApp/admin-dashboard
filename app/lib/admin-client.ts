@@ -384,7 +384,7 @@ export type SettingSource = "env" | "database" | "default";
 
 export interface ServerSetting {
   key: string;
-  group: "features" | "email";
+  group: "features" | "email" | "rate_limits";
   kind: "flag" | "text" | "number" | "choice" | "secret";
   /** For `choice`. */
   options?: string[];

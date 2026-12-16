@@ -51,6 +51,21 @@ export const SETTING_COPY: Record<string, SettingCopy> = {
   SMTP_TIMEOUT_SECS: { label: "Timeout in seconds", description: "", fallback: "30" },
   RESEND_API_KEY: { label: "API key", description: "", fallback: "none", placeholder: "re_…" },
   RESEND_FROM: { label: "From", description: "", fallback: "Voltius <noreply@voltius.app>" },
+  AUTH_RATE_LIMIT: {
+    label: "Sign-ins per minute",
+    description: "Per IP address, for sign-in, token refresh and challenges. Refresh and passkeys get three times this.",
+    fallback: "10",
+  },
+  REGISTER_RATE_LIMIT: { label: "Registrations per day", description: "Per IP address.", fallback: "20" },
+  SYNC_RATE_LIMIT: { label: "API requests per hour", description: "Per signed-in user.", fallback: "10000" },
+  INVITE_RATE_LIMIT: { label: "Team invitations per hour", description: "Per user sending them.", fallback: "20" },
+  WAITLIST_RATE_LIMIT: { label: "Waitlist sign-ups per hour", description: "Per IP address.", fallback: "10" },
+  USER_SEARCH_RATE_LIMIT: { label: "User searches per minute", description: "Per signed-in user.", fallback: "60" },
+  STRANGER_KNOCK_RATE_LIMIT: {
+    label: "Share invites to strangers per hour",
+    description: "Terminal shares sent to people outside the sender's teams.",
+    fallback: "20",
+  },
 };
 
 export function copyFor(key: string): SettingCopy {
