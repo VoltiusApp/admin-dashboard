@@ -3,8 +3,15 @@
 
 const DAY_MS = 86_400_000;
 
-/** Days an account stays restorable after a soft delete; mirrors the server. */
-export const GRACE_DAYS = 7;
+/**
+ * Days until the server purges a soft-deleted account, unless its
+ * USER_PURGE_GRACE_DAYS says otherwise. No endpoint reports that setting, so
+ * texts built on this call it the default.
+ */
+export const DEFAULT_GRACE_DAYS = 30;
+
+/** Shown after a soft delete. */
+export const DELETED_NOTE = `Purged after ${DEFAULT_GRACE_DAYS} days by default. Restore from the panel.`;
 
 export function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return "—";
@@ -93,14 +100,14 @@ export function trialStatus(
   return { days, expired: days <= 0, urgent: days <= 3 };
 }
 
-/** Time left before a soft-deleted account is purged. */
+/** Time left before a soft-deleted account is purged, going by the default. */
 export function graceRemaining(deletedAt: string): { text: string; expired: boolean } {
-  const ms = new Date(deletedAt).getTime() + GRACE_DAYS * DAY_MS - Date.now();
-  if (ms <= 0) return { text: "grace expired, pending purge", expired: true };
+  const ms = new Date(deletedAt).getTime() + DEFAULT_GRACE_DAYS * DAY_MS - Date.now();
+  if (ms <= 0) return { text: `default of ${DEFAULT_GRACE_DAYS} days is over, purge may be due`, expired: true };
   const days = Math.floor(ms / DAY_MS);
   const hours = Math.floor((ms % DAY_MS) / 3_600_000);
   return {
-    text: days > 0 ? `${days}d ${hours}h until purge` : `${hours}h until purge`,
+    text: `${days > 0 ? `${days}d ` : ""}${hours}h until purge (${DEFAULT_GRACE_DAYS}-day default)`,
     expired: false,
   };
 }

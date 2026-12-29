@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { formatDateTime, graceRemaining, GRACE_DAYS } from "@/app/lib/format";
+import { DEFAULT_GRACE_DAYS, formatDateTime, graceRemaining } from "@/app/lib/format";
 import {
   buttonClass,
   cx,
@@ -97,7 +97,7 @@ export function DangerZone(props: Props) {
           <p className="text-sm text-white font-semibold">Delete this account</p>
           <p className="text-sm text-zinc-500 mt-1">
             Deleting locks the account immediately and queues it for permanent
-            removal after {GRACE_DAYS} days. You can restore it within the grace
+            removal after {DEFAULT_GRACE_DAYS} days by default. You can restore it within the grace
             window.
           </p>
         </div>
@@ -188,7 +188,7 @@ function ConfirmModal({
             </>
           ) : (
             <>
-              The account will be locked now and purged in {GRACE_DAYS} days.
+              The account will be locked now and purged after {DEFAULT_GRACE_DAYS} days by default.
               You can restore it from this page during the grace window.
             </>
           )}
