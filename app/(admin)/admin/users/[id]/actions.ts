@@ -1,15 +1,12 @@
 "use server";
 
-import { adminFetch } from "@/app/lib/admin-api";
+import { adminFetch, adminMutate } from "@/app/lib/admin-api";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-// Throws so a rejected change reaches the error boundary instead of looking saved.
-async function mutateUser(userId: string, path: string, init: RequestInit) {
-  const res = await adminFetch(`/v1/admin/users/${userId}${path}`, init);
-  if (!res.ok) throw new Error(`${init.method} /v1/admin/users/${userId}${path} failed: ${res.status}`);
-  revalidatePath(`/admin/users/${userId}`);
-}
+// Throws on failure so the error boundary shows it; `alsoOk` as in adminMutate.
+const mutateUser = (userId: string, path: string, init: RequestInit, alsoOk: number[] = []) =>
+  adminMutate(`/v1/admin/users/${userId}${path}`, init, { alsoOk, revalidate: `/admin/users/${userId}` });
 
 const patchUser = (userId: string, body: Record<string, unknown>) =>
   mutateUser(userId, "", { method: "PATCH", body: JSON.stringify(body) });
@@ -36,6 +33,8 @@ export async function patchUserAction(userId: string, formData: FormData) {
   const offers = formData.has("trial_offers_present");
   const pro_trial_available = offers ? formData.has("pro_trial_available") : undefined;
   const teams_trial_available = offers ? formData.has("teams_trial_available") : undefined;
+  // Same marker trick: only a form that rendered the staff box may set it.
+  const is_admin = formData.has("staff_present") ? formData.has("is_admin") : undefined;
 
   await patchUser(userId, {
     ...(tier ? { tier } : {}),
@@ -46,6 +45,7 @@ export async function patchUserAction(userId: string, formData: FormData) {
     ...(unlimited_seats ? { unlimited_seats } : {}),
     ...(pro_trial_available !== undefined ? { pro_trial_available } : {}),
     ...(teams_trial_available !== undefined ? { teams_trial_available } : {}),
+    ...(is_admin !== undefined ? { is_admin } : {}),
     admin_override,
   });
 }
@@ -61,6 +61,20 @@ export async function banUserAction(userId: string, formData: FormData) {
 
 export async function unbanUserAction(userId: string) {
   await mutateUser(userId, "/unban", { method: "POST" });
+}
+
+export async function clearTwoFactorAction(userId: string) {
+  // 404: no second factor is set any more, e.g. another admin cleared it first.
+  await mutateUser(userId, "/2fa/clear", { method: "POST" }, [404]);
+}
+
+export async function endSessionAction(userId: string, sessionId: string) {
+  // 404: already signed out, e.g. the device logged out on its own meanwhile.
+  await mutateUser(userId, `/sessions/${encodeURIComponent(sessionId)}`, { method: "DELETE" }, [404]);
+}
+
+export async function endAllSessionsAction(userId: string) {
+  await mutateUser(userId, "/sessions/end-all", { method: "POST" });
 }
 
 export async function clearTrialAction(userId: string) {
@@ -81,7 +95,8 @@ export async function setFlagAction(
   flag: string,
   enabled: boolean
 ) {
-  await mutateUser(userId, `/flags/${flag}`, { method: "PUT", body: JSON.stringify({ enabled }) });
+  // Stored flag names are free text, so a "/" or "?" must not change the path.
+  await mutateUser(userId, `/flags/${encodeURIComponent(flag)}`, { method: "PUT", body: JSON.stringify({ enabled }) });
 }
 
 export type DeleteResult =

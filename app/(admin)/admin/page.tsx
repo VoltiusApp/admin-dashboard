@@ -1,4 +1,5 @@
 import { adminFetch } from "@/app/lib/admin-api";
+import { ServerUnreachable } from "@/app/components/ui";
 import type { OverviewResponse } from "@/app/lib/admin-client";
 import { HomeDashboard } from "./HomeDashboard";
 
@@ -21,11 +22,7 @@ export default async function AdminHomePage() {
 
   if (fetchError || !data) {
     return (
-      <div className="p-6">
-        <div className="bg-red-900/30 border border-red-800 rounded px-4 py-3 text-sm text-red-300 font-mono">
-          {fetchError ?? "No data."}
-        </div>
-      </div>
+      <ServerUnreachable detail={fetchError ?? "No data."} />
     );
   }
 

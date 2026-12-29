@@ -7,11 +7,22 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   adminApi,
-  type UserDetail,
+  downloadUsersCsv,
   type UserListRow,
 } from "@/app/lib/admin-client";
 import { usePresence } from "@/app/lib/use-presence";
 import { StatusDot } from "./admin/users/StatusDot";
+import { useMeta } from "@/app/lib/use-meta";
+import { formatBytes, formatDate, trialStatus } from "@/app/lib/format";
+import {
+  Badge,
+  CAPTION_CLASS,
+  Eyebrow,
+  Kbd,
+  StaffBadge,
+  TierBadge,
+} from "@/app/components/ui";
+import { navItems, OPEN_PALETTE_EVENT } from "./nav";
 
 const RECENT_KEY = "admin:recent-users";
 const RECENT_MAX = 6;
@@ -54,6 +65,7 @@ export function CommandPalette() {
   const searchParams = useSearchParams();
   const qc = useQueryClient();
   const { onlineSet, count: onlineCount } = usePresence();
+  const meta = useMeta();
 
   // Detect active user from URL (either /admin/users/[id] or /admin/users?u=<id>).
   const activeUserId = useMemo(() => {
@@ -69,28 +81,42 @@ export function CommandPalette() {
     staleTime: 30_000,
   });
 
+  // Recent users, read from localStorage each time the palette opens.
+  const [recent, setRecent] = useState<RecentUser[]>([]);
+
+  // Opening loads the recent list; closing clears the search. Done here, where
+  // the palette opens and closes, rather than in an effect reacting to `open`.
+  const openPalette = useCallback((next: boolean) => {
+    setOpen(next);
+    if (next) {
+      setRecent(loadRecent());
+    } else {
+      setQuery("");
+      setDebounced("");
+      setActiveValue("");
+    }
+  }, []);
+
   // Global hotkey.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        setOpen((v) => !v);
+        openPalette(!open);
       } else if (e.key === "Escape" && open) {
-        setOpen(false);
+        openPalette(false);
       }
     }
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open]);
-
-  // Reset state when closing.
-  useEffect(() => {
-    if (!open) {
-      setQuery("");
-      setDebounced("");
-      setActiveValue("");
+    function onOpenRequest() {
+      openPalette(true);
     }
-  }, [open]);
+    document.addEventListener("keydown", onKey);
+    window.addEventListener(OPEN_PALETTE_EVENT, onOpenRequest);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener(OPEN_PALETTE_EVENT, onOpenRequest);
+    };
+  }, [open, openPalette]);
 
   // Debounce search.
   useEffect(() => {
@@ -106,12 +132,6 @@ export function CommandPalette() {
     staleTime: 10_000,
   });
 
-  // Recent users.
-  const [recent, setRecent] = useState<RecentUser[]>([]);
-  useEffect(() => {
-    if (open) setRecent(loadRecent());
-  }, [open]);
-
   // Track active user → push to recent when one is opened in the right pane.
   useEffect(() => {
     if (activeUserQuery.data) {
@@ -123,7 +143,7 @@ export function CommandPalette() {
   }, [activeUserQuery.data]);
 
   // ─── Actions on the active user ─────────────────────────────────────────────
-  const onAction = useCallback(() => setOpen(false), []);
+  const onAction = useCallback(() => openPalette(false), [openPalette]);
 
   const banMutation = useMutation({
     mutationFn: ({ id, reason }: { id: string; reason: string }) =>
@@ -186,8 +206,8 @@ export function CommandPalette() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[12vh] bg-black/60 backdrop-blur-sm"
-      onClick={() => setOpen(false)}
+      className="fixed inset-0 z-50 flex items-start justify-center pt-[12vh] px-4 bg-black/60 backdrop-blur-sm"
+      onClick={() => openPalette(false)}
     >
       <Command
         loop
@@ -195,27 +215,25 @@ export function CommandPalette() {
         value={activeValue}
         onValueChange={setActiveValue}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-3xl bg-gray-950 border border-gray-800 rounded-lg shadow-2xl overflow-hidden font-mono grid grid-cols-[1fr_280px]"
+        className="w-full max-w-3xl bg-surface border border-line rounded-2xl shadow-2xl shadow-black/60 overflow-hidden grid grid-cols-1 md:grid-cols-[1fr_280px]"
       >
         {/* LEFT: input + list */}
-        <div className="border-r border-gray-800 flex flex-col min-w-0">
-          <div className="px-4 py-3 border-b border-gray-800 flex items-center gap-3">
-            <span className="text-xs text-gray-600">›</span>
+        <div className="md:border-r border-line flex flex-col min-w-0">
+          <div className="px-4 py-3.5 border-b border-line flex items-center gap-3">
+            <span className="font-mono text-sm text-cyan-400">›</span>
             <Command.Input
               autoFocus
               value={query}
               onValueChange={setQuery}
               placeholder="Search users, jump to a page, run an action…"
-              className="flex-1 bg-transparent text-sm text-white placeholder-gray-700 focus:outline-none"
+              className="flex-1 bg-transparent text-sm text-white placeholder:text-zinc-600 focus:outline-none"
             />
-            <kbd className="text-[10px] text-gray-600 border border-gray-800 rounded px-1.5 py-0.5">
-              esc
-            </kbd>
+            <Kbd>esc</Kbd>
           </div>
 
           <Command.List className="max-h-[60vh] overflow-y-auto py-2">
             {searchQuery.isFetching && debounced.length > 0 && (
-              <div className="px-4 py-2 text-[10px] text-gray-600">
+              <div className="px-4 py-2 text-xs text-zinc-600">
                 Searching…
               </div>
             )}
@@ -310,13 +328,13 @@ export function CommandPalette() {
                     onSelect={() => openUser(u.id)}
                     icon={
                       onlineSet.has(u.id) ? (
-                        <StatusDot color="#22c55e" size={7} />
+                        <StatusDot size={7} />
                       ) : (
                         "◔"
                       )
                     }
                     hint="↵ open · ⌘↵ full"
-                    suffix={<TierTag tier={u.subscription_tier} small />}
+                    suffix={<TierBadge tier={u.subscription_tier} />}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
                         e.preventDefault();
@@ -325,7 +343,7 @@ export function CommandPalette() {
                     }}
                   >
                     {u.email}{" "}
-                    <span className="text-[10px] text-gray-500 font-mono">
+                    <span className="text-xs text-zinc-500 font-mono">
                       @{u.handle}
                     </span>
                   </CmdItem>
@@ -343,7 +361,7 @@ export function CommandPalette() {
                     onSelect={() => openUser(r.id)}
                     icon={
                       onlineSet.has(r.id) ? (
-                        <StatusDot color="#22c55e" size={7} />
+                        <StatusDot size={7} />
                       ) : (
                         "◷"
                       )
@@ -357,46 +375,19 @@ export function CommandPalette() {
 
             {/* Navigation */}
             <Command.Group heading="Go to" className="palette-group">
-              <CmdItem
-                value="nav-home"
-                onSelect={() => {
-                  router.push("/admin");
-                  onAction();
-                }}
-                icon="◉"
-              >
-                Home
-              </CmdItem>
-              <CmdItem
-                value="nav-users"
-                onSelect={() => {
-                  router.push("/admin/users");
-                  onAction();
-                }}
-                icon="◧"
-              >
-                Users
-              </CmdItem>
-              <CmdItem
-                value="nav-churn"
-                onSelect={() => {
-                  router.push("/admin/churn");
-                  onAction();
-                }}
-                icon="◇"
-              >
-                Churn
-              </CmdItem>
-              <CmdItem
-                value="nav-audit"
-                onSelect={() => {
-                  router.push("/admin/audit");
-                  onAction();
-                }}
-                icon="◆"
-              >
-                Audit log
-              </CmdItem>
+              {navItems(meta).map(({ href, label, icon: Icon }) => (
+                <CmdItem
+                  key={href}
+                  value={`nav-${href}`}
+                  onSelect={() => {
+                    router.push(href);
+                    onAction();
+                  }}
+                  icon={<Icon className="size-4" aria-hidden />}
+                >
+                  {label}
+                </CmdItem>
+              ))}
             </Command.Group>
 
             {/* Global actions */}
@@ -404,7 +395,7 @@ export function CommandPalette() {
               <CmdItem
                 value="action-export-csv"
                 onSelect={() => {
-                  window.location.href = "/api/admin/users/export";
+                  downloadUsersCsv();
                   onAction();
                 }}
                 icon="↓"
@@ -416,26 +407,19 @@ export function CommandPalette() {
             {!searchQuery.isFetching &&
               debounced.length > 0 &&
               results.length === 0 && (
-                <Command.Empty className="px-4 py-6 text-center text-xs text-gray-600">
+                <Command.Empty className="px-4 py-6 text-center text-sm text-zinc-600">
                   No users match{" "}
-                  <span className="text-gray-400">{debounced}</span>
+                  <span className="text-zinc-300">{debounced}</span>
                 </Command.Empty>
               )}
           </Command.List>
 
-          <div className="border-t border-gray-800 px-3 py-2 flex items-center gap-3 text-[10px] text-gray-600">
-            <span>
-              <kbd className="border border-gray-800 px-1 rounded">↑↓</kbd> nav
-            </span>
-            <span>
-              <kbd className="border border-gray-800 px-1 rounded">↵</kbd> open
-            </span>
-            <span>
-              <kbd className="border border-gray-800 px-1 rounded">⌘↵</kbd> full
-              detail
-            </span>
+          <div className="border-t border-line px-4 py-2.5 flex items-center gap-4 text-xs text-zinc-600">
+            <span className="flex items-center gap-1.5"><Kbd>↑↓</Kbd> move</span>
+            <span className="flex items-center gap-1.5"><Kbd>↵</Kbd> open</span>
+            <span className="flex items-center gap-1.5"><Kbd>⌘↵</Kbd> full detail</span>
             <span className="ml-auto flex items-center gap-1.5">
-              <StatusDot color="#22c55e" size={5} />
+              <StatusDot size={5} />
               {onlineCount} online
             </span>
           </div>
@@ -472,13 +456,13 @@ function CmdItem({
       value={value}
       onSelect={onSelect}
       onKeyDown={onKeyDown}
-      className={`flex items-center gap-3 px-4 py-2 text-sm cursor-pointer rounded-sm mx-1 my-0.5 ${
-        danger ? "text-red-300" : "text-gray-200"
-      } data-[selected=true]:bg-gray-800/80`}
+      className={`flex items-center gap-3 px-3 py-2 text-sm cursor-pointer rounded-xl mx-2 my-0.5 border border-transparent ${
+        danger ? "text-red-300" : "text-zinc-200"
+      } data-[selected=true]:bg-cyan-500/10 data-[selected=true]:border-cyan-500/20`}
     >
       {icon && (
         <span
-          className={`w-4 flex items-center justify-center text-[11px] ${danger ? "text-red-500" : "text-gray-600"}`}
+          className={`w-4 flex items-center justify-center text-xs ${danger ? "text-red-400" : "text-zinc-500"}`}
         >
           {icon}
         </span>
@@ -486,27 +470,9 @@ function CmdItem({
       <span className="flex-1 truncate">{children}</span>
       {suffix}
       {hint && (
-        <kbd className="text-[10px] text-gray-600 border border-gray-800 rounded px-1">
-          {hint}
-        </kbd>
+        <Kbd>{hint}</Kbd>
       )}
     </Command.Item>
-  );
-}
-
-function TierTag({ tier, small }: { tier: string; small?: boolean }) {
-  const colors: Record<string, string> = {
-    free: "bg-gray-800 text-gray-400",
-    pro: "bg-blue-950 text-blue-300",
-    teams: "bg-purple-950 text-purple-300",
-    business: "bg-green-950 text-green-300",
-  };
-  return (
-    <span
-      className={`${colors[tier] ?? colors.free} rounded px-1.5 ${small ? "text-[10px] py-0" : "text-xs py-0.5"}`}
-    >
-      {tier}
-    </span>
   );
 }
 
@@ -533,10 +499,8 @@ function PalettePreview({
 
   if (!id) {
     return (
-      <div className="p-4 text-[11px] text-gray-700 leading-relaxed">
-        <p className="text-gray-500 mb-2 text-xs font-bold uppercase tracking-widest">
-          Tip
-        </p>
+      <div className="hidden md:block p-5 text-xs text-zinc-500 leading-relaxed">
+        <Eyebrow className="mb-3">tip</Eyebrow>
         <p>
           Start typing to search users by email. Pick a user from Recent, or
           jump to a page from Go to.
@@ -550,59 +514,44 @@ function PalettePreview({
   }
 
   const d = detailQuery.data;
-  const summary: Partial<UserDetail> = d ?? {};
   const fallback = cached;
 
   return (
-    <div className="p-4 text-xs space-y-3 overflow-y-auto">
+    <div className="hidden md:block p-5 text-xs space-y-4 overflow-y-auto">
       <div>
-        <div className="text-[10px] text-gray-600 uppercase tracking-widest">
-          User
-        </div>
+        <Eyebrow className="mb-2">user</Eyebrow>
         <div className="text-sm text-white truncate">
           {d?.email ?? fallback?.email ?? "…"}
         </div>
-        <div className="font-mono text-[10px] text-gray-700 truncate mt-0.5">
+        <div className="font-mono text-[11px] text-zinc-600 truncate mt-1">
           {id}
         </div>
       </div>
       <div className="flex flex-wrap gap-1.5">
-        <TierTag
-          tier={d?.subscription_tier ?? fallback?.subscription_tier ?? "free"}
-        />
+        <TierBadge tier={d?.subscription_tier ?? fallback?.subscription_tier ?? "free"} />
         {(d?.is_banned ?? fallback?.is_banned) && (
-          <span className="text-[10px] bg-red-900 text-red-300 rounded px-1.5 py-0.5">
-            banned
-          </span>
+          <Badge tone="red">banned</Badge>
         )}
         {(d?.deleted_at ?? fallback?.deleted_at) && (
-          <span className="text-[10px] bg-red-950 border border-red-900 text-red-200 rounded px-1.5 py-0.5">
-            deleted
-          </span>
+          <Badge tone="red">deleted</Badge>
         )}
-        {d?.is_admin && (
-          <span className="text-[10px] bg-yellow-900 text-yellow-300 rounded px-1.5 py-0.5">
-            admin
-          </span>
-        )}
+        {d?.is_admin && <StaffBadge />}
       </div>
 
       <FactLine label="Trial">{trialPreview(d?.trial_ends_at ?? fallback?.trial_ends_at ?? null, d?.trial_used ?? fallback?.trial_used ?? false)}</FactLine>
       <FactLine label="Signed up">
-        {fmtDate(d?.created_at ?? fallback?.created_at)}
+        {formatDate(d?.created_at ?? fallback?.created_at)}
       </FactLine>
       {fallback && (
         <>
           <FactLine label="Devices">{fallback.device_count}</FactLine>
-          <FactLine label="Blob">{fmtBytes(fallback.total_blob_bytes)}</FactLine>
+          <FactLine label="Blob">{formatBytes(fallback.total_blob_bytes)}</FactLine>
         </>
       )}
       {(d?.admin_notes ?? "").length > 0 && (
         <div>
-          <div className="text-[10px] text-gray-600 uppercase tracking-widest mb-1">
-            Notes
-          </div>
-          <p className="text-[11px] text-gray-400 whitespace-pre-wrap line-clamp-6">
+          <p className={`${CAPTION_CLASS} mb-1.5`}>Notes</p>
+          <p className="text-xs text-zinc-400 whitespace-pre-wrap line-clamp-6">
             {d?.admin_notes}
           </p>
         </div>
@@ -619,26 +568,15 @@ function FactLine({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex gap-2 text-[11px]">
-      <span className="text-gray-600 w-16 shrink-0">{label}</span>
-      <span className="text-gray-300 min-w-0 truncate">{children}</span>
+    <div className="flex gap-2 text-xs">
+      <span className="text-zinc-500 w-16 shrink-0">{label}</span>
+      <span className="text-zinc-200 min-w-0 truncate">{children}</span>
     </div>
   );
 }
 
-function fmtDate(iso: string | undefined): string {
-  if (!iso) return "—";
-  return new Date(iso).toLocaleDateString();
-}
-function fmtBytes(b: number | null | undefined): string {
-  if (!b) return "0 B";
-  if (b < 1024) return `${b} B`;
-  if (b < 1_048_576) return `${(b / 1024).toFixed(1)} KB`;
-  return `${(b / 1_048_576).toFixed(1)} MB`;
-}
 function trialPreview(iso: string | null, used: boolean): string {
-  if (!iso) return used ? "none (used)" : "none";
-  const days = Math.ceil((new Date(iso).getTime() - Date.now()) / 86_400_000);
-  if (days <= 0) return "expired";
-  return `${days}d left`;
+  const trial = trialStatus(iso);
+  if (!trial) return used ? "none (used)" : "none";
+  return trial.expired ? "expired" : `${trial.days}d left`;
 }

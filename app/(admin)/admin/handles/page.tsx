@@ -1,5 +1,17 @@
 import { adminFetch } from "@/app/lib/admin-api";
 import Link from "next/link";
+import {
+  Badge,
+  Card,
+  EmptyState,
+  Notice,
+  Page,
+  PageHeader,
+  TABLE_CLASS,
+  TD_CLASS,
+  TH_CLASS,
+  TR_CLASS,
+} from "@/app/components/ui";
 import { ApplyButton } from "./ApplyButton";
 
 interface DeriveRow {
@@ -12,10 +24,10 @@ interface DeriveRow {
 
 const REASON: Record<DeriveRow["reason"], string> = {
   ok: "will change",
-  conflict: "taken — set by hand",
-  reserved: "reserved name — set by hand",
-  invalid: "not a valid handle — set by hand",
-  unverified: "email not verified — renamed once verified",
+  conflict: "taken, set by hand",
+  reserved: "reserved name, set by hand",
+  invalid: "not a valid handle, set by hand",
+  unverified: "email not verified, renamed once verified",
   already: "matches",
 };
 
@@ -26,41 +38,72 @@ export default async function HandlesPage() {
   });
   if (res.status === 409) {
     return (
-      <div className="p-6 max-w-3xl text-sm text-gray-400">
-        Set <code className="text-white">HANDLES_FROM_EMAIL=true</code> on the server to derive handles from email addresses.
-      </div>
+      <Page width="max-w-3xl">
+        <Notice tone="info" title="Handles from email are off">
+          Set <code className="font-mono">HANDLES_FROM_EMAIL=true</code> on the server to derive
+          handles from email addresses.
+        </Notice>
+      </Page>
     );
   }
-  if (!res.ok) return <div className="p-6 text-red-400">Failed to load ({res.status}).</div>;
+  if (!res.ok) {
+    return (
+      <Page width="max-w-3xl">
+        <Notice tone="error">Failed to load ({res.status}).</Notice>
+      </Page>
+    );
+  }
   const rows: DeriveRow[] = await res.json();
   const pending = rows.filter((r) => r.reason !== "already");
   const changes = rows.filter((r) => r.reason === "ok").length;
 
   return (
-    <div className="p-6 max-w-5xl space-y-4">
-      <h1 className="text-xl font-bold text-white">Handles from email</h1>
-      <p className="text-sm text-gray-400">
-        {changes === 0 ? "Nothing to change." : `${changes} of ${pending.length} listed accounts will change.`} Each
-        old handle is retired for good. Rows marked “set by hand” stay as they are; fix them from the user’s page.
-      </p>
-      <ApplyButton changes={changes} />
-      <table className="w-full text-sm">
-        <thead className="text-gray-500 text-left">
-          <tr><th>Email</th><th>Current</th><th>From email</th><th>Status</th></tr>
-        </thead>
-        <tbody>
-          {pending.map((r) => (
-            <tr key={r.user_id} className="border-t border-gray-800">
-              <td className="py-1 text-gray-300">{r.email}</td>
-              <td className="font-mono text-gray-400">@{r.old}</td>
-              <td className="font-mono text-white">{r.new ? `@${r.new}` : "—"}</td>
-              <td className={r.reason === "ok" ? "text-green-400" : "text-yellow-400"}>
-                <Link href={`/admin/users/${r.user_id}`}>{REASON[r.reason]}</Link>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <Page width="max-w-5xl">
+      <PageHeader
+        eyebrow="handles"
+        title="Handles from email"
+        description={
+          <>
+            {changes === 0
+              ? "Nothing to change."
+              : `${changes} of ${pending.length} listed accounts will change.`}{" "}
+            Each old handle is retired for good. Rows marked &ldquo;set by hand&rdquo; stay as
+            they are; fix them from the user&rsquo;s page.
+          </>
+        }
+        actions={<ApplyButton changes={changes} />}
+      />
+
+      <Card className="overflow-x-auto">
+        {pending.length === 0 ? (
+          <EmptyState>Every handle already matches its email.</EmptyState>
+        ) : (
+          <table className={TABLE_CLASS}>
+            <thead>
+              <tr>
+                <th className={TH_CLASS}>Email</th>
+                <th className={TH_CLASS}>Current</th>
+                <th className={TH_CLASS}>From email</th>
+                <th className={TH_CLASS}>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {pending.map((r) => (
+                <tr key={r.user_id} className={TR_CLASS}>
+                  <td className={`${TD_CLASS} text-zinc-200`}>{r.email}</td>
+                  <td className={`${TD_CLASS} font-mono text-xs text-zinc-500`}>@{r.old}</td>
+                  <td className={`${TD_CLASS} font-mono text-xs text-white`}>{r.new ? `@${r.new}` : "—"}</td>
+                  <td className={TD_CLASS}>
+                    <Link href={`/admin/users/${r.user_id}`}>
+                      <Badge tone={r.reason === "ok" ? "emerald" : "amber"}>{REASON[r.reason]}</Badge>
+                    </Link>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Card>
+    </Page>
   );
 }

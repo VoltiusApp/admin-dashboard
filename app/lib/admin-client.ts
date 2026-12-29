@@ -184,6 +184,8 @@ export interface PatchUserBody {
   unlimited_seats?: boolean;
   pro_trial_available?: boolean;
   teams_trial_available?: boolean;
+  /** Staff account: grants no rights, only leaves the promo funnel figures. */
+  is_admin?: boolean;
 }
 
 export interface DeleteResult {
@@ -254,6 +256,12 @@ export interface ServerMeta {
   self_hosted: boolean;
   billing_enabled: boolean;
   handles_from_email?: boolean;
+  // Optional: older servers leave them out, and the fallback when /v1/meta is unreachable has none.
+  registration_enabled?: boolean;
+  team_invites_enabled?: boolean;
+  two_factor?: boolean;
+  passkeys?: boolean;
+  email_delivery?: boolean;
 }
 
 export async function fetchMeta(): Promise<ServerMeta> {
@@ -363,3 +371,38 @@ export const adminApi = {
 };
 
 export { ApiError };
+
+/**
+ * Downloads every user as CSV. A route handler, not a page, so no router: the
+ * server answers with Content-Disposition: attachment, and a failure shows as
+ * the error response instead of being saved as a file.
+ */
+export function downloadUsersCsv(): void {
+  window.open("/api/admin/users/export", "_self");
+}
+
+// ─── Settings (GET/PUT /v1/admin/settings) ──────────────────────────────────
+
+/** Where a setting's value comes from. The environment always wins and is read-only here. */
+export type SettingSource = "env" | "database" | "default";
+
+export interface ServerSetting {
+  key: string;
+  group: "features" | "email" | "rate_limits";
+  kind: "flag" | "text" | "number" | "choice" | "secret";
+  /** For `choice`. */
+  options?: string[];
+  source: SettingSource;
+  /** Never sent for a secret. */
+  value: string | null;
+  /** Whether the setting has a value; all a secret reveals. */
+  set: boolean;
+  /** A saved value the environment overrides; it applies again once the variable is gone. */
+  shadowed: boolean;
+}
+
+export interface SettingsResponse {
+  /** Secrets can only be saved when the server has TOTP_ENC_KEY. */
+  secrets_available: boolean;
+  settings: ServerSetting[];
+}

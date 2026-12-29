@@ -1,6 +1,15 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { formatDateTime, graceRemaining, GRACE_DAYS } from "@/app/lib/format";
+import {
+  buttonClass,
+  cx,
+  Eyebrow,
+  INPUT_CLASS,
+  INPUT_DANGER_CLASS,
+  Notice,
+} from "@/app/components/ui";
 import {
   deleteUserAction,
   restoreUserAction,
@@ -15,21 +24,6 @@ interface Props {
   deletedBy: string | null;
 }
 
-const GRACE_DAYS = 7;
-
-function graceRemaining(deletedAt: string): {
-  text: string;
-  expired: boolean;
-} {
-  const ms =
-    new Date(deletedAt).getTime() + GRACE_DAYS * 86400000 - Date.now();
-  if (ms <= 0) return { text: "grace expired — pending purge", expired: true };
-  const days = Math.floor(ms / 86400000);
-  const hours = Math.floor((ms % 86400000) / 3600000);
-  if (days > 0) return { text: `${days}d ${hours}h until purge`, expired: false };
-  return { text: `${hours}h until purge`, expired: false };
-}
-
 export function DangerZone(props: Props) {
   const { userId, email, deletedAt, deletionReason, deletedBy } = props;
   const [open, setOpen] = useState<null | "soft" | "force">(null);
@@ -39,47 +33,41 @@ export function DangerZone(props: Props) {
   if (deletedAt) {
     const grace = graceRemaining(deletedAt);
     return (
-      <div className="border border-red-900 bg-red-950/30 rounded p-4">
-        <div className="flex items-center justify-between flex-wrap gap-3">
-          <div>
-            <div className="text-sm text-red-300 font-bold">
-              Account scheduled for deletion
-            </div>
-            <div className="text-xs text-red-400 mt-1">
-              Deleted {new Date(deletedAt).toLocaleString()}
+      <div className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="text-sm min-w-0">
+            <p className="text-red-200 font-semibold">Account scheduled for deletion</p>
+            <p className="text-zinc-400 mt-1">
+              Deleted {formatDateTime(deletedAt)}
               {deletedBy && <> by {deletedBy}</>}
-              {deletionReason && <> — {deletionReason}</>}
-            </div>
-            <div
-              className={`text-xs mt-1 ${grace.expired ? "text-red-300" : "text-red-500"}`}
-            >
-              {grace.text}
-            </div>
+              {deletionReason && <>: {deletionReason}</>}
+            </p>
+            <p className={`mt-0.5 ${grace.expired ? "text-red-300 font-semibold" : "text-red-300/80"}`}>{grace.text}</p>
           </div>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              disabled={pending}
-              onClick={() => {
-                startTransition(async () => {
-                  await restoreUserAction(userId);
-                });
-              }}
-              className="bg-green-900 hover:bg-green-800 disabled:opacity-50 text-green-300 text-xs px-3 py-1.5 rounded"
-            >
-              {pending ? "Restoring…" : "Restore"}
-            </button>
-            <button
-              type="button"
-              disabled={pending}
-              onClick={() => {
-                setOpen("force");
-                setResult(null);
-              }}
-              className="bg-red-900 hover:bg-red-800 disabled:opacity-50 text-red-300 text-xs px-3 py-1.5 rounded"
-            >
-              Purge now
-            </button>
+          <div className="flex gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => {
+                  startTransition(async () => {
+                    await restoreUserAction(userId);
+                  });
+                }}
+                className={buttonClass("success", "sm")}
+              >
+                {pending ? "Restoring…" : "Restore"}
+              </button>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => {
+                  setOpen("force");
+                  setResult(null);
+                }}
+                className={buttonClass("danger", "sm")}
+              >
+                Purge now
+              </button>
           </div>
         </div>
         {open === "force" && (
@@ -103,15 +91,15 @@ export function DangerZone(props: Props) {
   }
 
   return (
-    <div className="border border-red-900/60 bg-red-950/10 rounded p-4">
-      <div className="flex items-center justify-between flex-wrap gap-3">
+    <div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <div className="text-sm text-red-400 font-bold">Danger zone</div>
-          <div className="text-xs text-gray-500 mt-1">
+          <p className="text-sm text-white font-semibold">Delete this account</p>
+          <p className="text-sm text-zinc-500 mt-1">
             Deleting locks the account immediately and queues it for permanent
-            removal after {GRACE_DAYS} days. You can restore within the grace
+            removal after {GRACE_DAYS} days. You can restore it within the grace
             window.
-          </div>
+          </p>
         </div>
         <button
           type="button"
@@ -119,7 +107,7 @@ export function DangerZone(props: Props) {
             setOpen("soft");
             setResult(null);
           }}
-          className="bg-red-900 hover:bg-red-800 text-red-300 text-xs px-3 py-1.5 rounded"
+          className={buttonClass("danger", "md", "shrink-0")}
         >
           Delete account…
         </button>
@@ -173,7 +161,7 @@ function ConfirmModal({
   const isForce = mode === "force" || showForceFields;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -182,12 +170,16 @@ function ConfirmModal({
           if (isForce) fd.set("force", "true");
           onSubmit(fd);
         }}
-        className="bg-gray-900 border border-red-900 rounded max-w-md w-full p-6 space-y-4 font-mono"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="delete-dialog-title"
+        className="bg-surface border border-red-500/25 rounded-2xl max-w-md w-full p-7 space-y-5 shadow-2xl shadow-black/60"
       >
-        <h2 className="text-base font-bold text-red-300">
+        <Eyebrow className="text-red-400">danger zone</Eyebrow>
+        <h2 id="delete-dialog-title" className="text-lg font-semibold text-white -mt-3">
           {isForce ? "Permanently delete account" : "Delete account"}
         </h2>
-        <p className="text-xs text-gray-400">
+        <p className="text-sm text-zinc-400">
           {isForce ? (
             <>
               This <strong className="text-red-300">cannot be undone</strong>.
@@ -203,53 +195,52 @@ function ConfirmModal({
         </p>
 
         <label className="block">
-          <span className="text-xs text-gray-500">
+          <span className="text-sm text-zinc-300">
             Type the email to confirm:{" "}
-            <span className="text-gray-300">{email}</span>
+            <span className="font-mono text-white">{email}</span>
           </span>
           <input
             name="confirm_email"
             autoComplete="off"
             required
-            className="mt-1 w-full bg-gray-950 border border-gray-700 rounded px-2 py-1.5 text-sm text-white focus:outline-none focus:border-red-700"
+            className={cx(INPUT_DANGER_CLASS, "mt-1.5")}
           />
         </label>
 
         <label className="block">
-          <span className="text-xs text-gray-500">Reason (optional, logged)</span>
+          <span className="text-sm text-zinc-300">Reason (optional, logged)</span>
           <input
             name="reason"
             autoComplete="off"
             placeholder="e.g. user request, ToS violation"
-            className="mt-1 w-full bg-gray-950 border border-gray-700 rounded px-2 py-1.5 text-sm text-white focus:outline-none focus:border-gray-500"
+            className={cx(INPUT_CLASS, "mt-1.5")}
           />
         </label>
 
         {isForce && (
           <label className="block">
-            <span className="text-xs text-red-400">
-              Type <strong>DELETE</strong> to permanently remove:
+            <span className="text-sm text-red-300">
+              Type <strong className="font-mono">DELETE</strong> to permanently remove:
             </span>
             <input
               name="confirm_delete"
               autoComplete="off"
               required
-              className="mt-1 w-full bg-gray-950 border border-red-900 rounded px-2 py-1.5 text-sm text-red-200 focus:outline-none focus:border-red-700"
+              className={cx(INPUT_DANGER_CLASS, "mt-1.5")}
             />
           </label>
         )}
 
         {result && !result.ok && (
-          <div className="text-xs text-red-400 bg-red-950/40 border border-red-900 rounded px-3 py-2">
-            <div className="font-bold">Error: {result.error}</div>
-            {result.message && <div className="mt-1">{result.message}</div>}
+          <Notice tone="error" title={`Error: ${result.error}`}>
+            {result.message && <p>{result.message}</p>}
             {result.constraint && (
-              <div className="mt-1 text-gray-500">
+              <p className="opacity-80">
                 Blocked by FK constraint:{" "}
-                <code className="text-red-300">{result.constraint}</code>
-              </div>
+                <code className="font-mono">{result.constraint}</code>
+              </p>
             )}
-          </div>
+          </Notice>
         )}
 
         <div className="flex items-center justify-between gap-2 pt-2">
@@ -257,7 +248,7 @@ function ConfirmModal({
             type="button"
             onClick={onCancel}
             disabled={pending}
-            className="text-xs text-gray-500 hover:text-white px-3 py-1.5"
+            className={buttonClass("ghost", "sm")}
           >
             Cancel
           </button>
@@ -267,7 +258,7 @@ function ConfirmModal({
                 type="button"
                 onClick={() => setShowForceFields(true)}
                 disabled={pending}
-                className="text-xs text-red-500 hover:text-red-300 underline"
+                className="text-xs text-red-400 hover:text-red-300 underline underline-offset-2"
               >
                 or purge immediately
               </button>
@@ -284,7 +275,7 @@ function ConfirmModal({
                   fd.set("expected_email", email);
                   onForceInstead(fd);
                 }}
-                className="bg-red-700 hover:bg-red-600 disabled:opacity-50 text-white text-xs px-4 py-1.5 rounded"
+                className={buttonClass("danger", "sm", "bg-red-500/80 hover:bg-red-500 text-white hover:text-white")}
               >
                 {pending ? "Purging…" : "Purge now"}
               </button>
@@ -293,7 +284,7 @@ function ConfirmModal({
               <button
                 type="submit"
                 disabled={pending}
-                className="bg-red-900 hover:bg-red-800 disabled:opacity-50 text-red-200 text-xs px-4 py-1.5 rounded"
+                className={buttonClass("danger", "sm")}
               >
                 {pending
                   ? "Working…"
