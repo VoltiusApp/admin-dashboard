@@ -42,7 +42,7 @@ On a user you can:
 
 **Clearing two-factor** removes the authenticator app, all passkeys and the recovery codes, and ends the user's sessions. Their master password alone signs them in afterwards, so make sure you know who is asking.
 
-**Deleting** locks the account at once. You can restore it until the server purges it, which happens after `USER_PURGE_GRACE_DAYS` (30 days unless the server sets something else). The dashboard currently says 7 days. "Purge immediately" on the full page removes the account and its sync data for good.
+**Deleting** locks the account at once. You can restore it until the server purges it, which happens after `USER_PURGE_GRACE_DAYS` (30 days unless the server sets something else). The dashboard always shows the default. "Purge immediately" on the full page removes the account and its sync data for good.
 
 Someone who still owns a team can't be purged. An immediate purge fails with an error. The scheduled one keeps the account locked and frees its email address, and after that it can't be restored.
 
