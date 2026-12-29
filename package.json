@@ -10,12 +10,12 @@
     "lint": "eslint"
   },
   "dependencies": {
-    "@tanstack/react-query": "^5.108.4",
-    "@tanstack/react-table": "^9.3.1",
+    "@tanstack/react-query": "^5.109.0",
+    "@tanstack/react-table": "^9.3.8",
     "cmdk": "^1.1.1",
-    "geist": "^1.9.2",
-    "lucide-react": "^1.87.0",
-    "next": "16.5.0",
+    "geist": "^1.10.0",
+    "lucide-react": "^1.96.0",
+    "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "recharts": "^3.11.3",
@@ -24,11 +24,11 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
-    "@types/node": "^24.19.4",
-    "@types/react": "^19.3.3",
-    "@types/react-dom": "^19",
-    "eslint": "^10.16.0",
-    "eslint-config-next": "16.5.0",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "eslint": "^10.17.0",
+    "eslint-config-next": "16.5.3",
     "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3"
   }
