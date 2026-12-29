@@ -3,8 +3,8 @@ RUN corepack enable
 
 FROM base AS deps
 WORKDIR /app
-COPY package.json pnpm-lock.yaml* ./
-RUN pnpm install --ignore-scripts && pnpm rebuild sharp unrs-resolver
+COPY package.json pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile --ignore-scripts && pnpm rebuild sharp unrs-resolver
 
 FROM base AS builder
 WORKDIR /app
