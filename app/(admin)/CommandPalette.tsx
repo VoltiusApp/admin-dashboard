@@ -13,7 +13,7 @@ import {
 import { usePresence } from "@/app/lib/use-presence";
 import { StatusDot } from "./admin/users/StatusDot";
 import { useMeta } from "@/app/lib/use-meta";
-import { formatBytes, formatDate, trialStatus } from "@/app/lib/format";
+import { DELETED_NOTE, formatBytes, formatDate, trialStatus } from "@/app/lib/format";
 import {
   Badge,
   CAPTION_CLASS,
@@ -184,7 +184,7 @@ export function CommandPalette() {
       qc.invalidateQueries({ queryKey: ["user", vars.id] });
       qc.invalidateQueries({ queryKey: ["users"] });
       toast.success("Deleted", {
-        description: "7-day grace. Restore from the panel.",
+        description: DELETED_NOTE,
       });
     },
     onError: () => toast.error("Delete failed"),

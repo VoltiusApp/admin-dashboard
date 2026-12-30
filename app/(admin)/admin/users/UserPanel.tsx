@@ -22,7 +22,8 @@ import { ArrowUpRight } from "lucide-react";
 import {
   formatDateTime,
   graceRemaining,
-  GRACE_DAYS,
+  DEFAULT_GRACE_DAYS,
+  DELETED_NOTE,
   relTime,
   trialStatus,
 } from "@/app/lib/format";
@@ -174,7 +175,7 @@ export function UserPanel({ id }: { id: string }) {
         return;
       }
       toast.success(`Deleted ${userQuery.data?.email ?? "user"}`, {
-        description: "Purges in 7 days. Restore from the panel.",
+        description: DELETED_NOTE,
         action: {
           label: "Undo",
           onClick: () => restoreMutation.mutate(),
@@ -620,7 +621,7 @@ function DeleteButton({
     return (
       <div className="flex items-center justify-between gap-3">
         <p className="text-sm text-zinc-500">
-          Soft delete with a {GRACE_DAYS}-day grace period. Purging for good lives on the full
+          Soft delete, purged after {DEFAULT_GRACE_DAYS} days by default. Purging for good lives on the full
           detail page.
         </p>
         <button
