@@ -10,12 +10,13 @@ Bug fixes and improvements are welcome. Everyone taking part in this project is 
 
 ## Development setup
 
-Copy `.env.example` to `.env.local`, fill in the values from the [README](README.md), then run `pnpm install` and `pnpm dev`. The dashboard needs a running [Voltius server](https://github.com/VoltiusApp/server) with the same `ADMIN_SECRET`.
+[docs/development.md](docs/development.md) explains how to run the dashboard locally, where things are in the code and how to add a page.
 
 ## Before you open a pull request
 
-- `pnpm build` passes.
-- New environment variables are documented in `.env.example` and in the README.
+- Type check, lint and build pass. The commands are in [docs/development.md](docs/development.md#checks).
+- New environment variables are documented in `.env.example` and in [docs/configuration.md](docs/configuration.md).
+- New or changed pages are described in [docs/pages.md](docs/pages.md).
 - New pages live under `/admin` and new API routes under `/api/admin`, so the login check in `middleware.ts` covers them.
 
 ## Commit messages
