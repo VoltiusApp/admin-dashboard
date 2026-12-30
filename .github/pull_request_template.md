@@ -9,5 +9,6 @@
 ## Checklist
 
 - [ ] `pnpm build` passes
-- [ ] New environment variables are documented in `.env.example` and the README
+- [ ] New environment variables are documented in `.env.example` and `docs/configuration.md`
+- [ ] New or changed pages are described in `docs/pages.md`
 - [ ] Needs a server change: <!-- link the VoltiusApp/server PR, or remove this line -->

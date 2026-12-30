@@ -1,0 +1,80 @@
+# Deployment
+
+The dashboard is a single container without a database or volumes. It needs to reach the Voltius server over HTTP, and you need to reach the dashboard over a private network.
+
+## Docker Compose
+
+```bash
+git clone https://github.com/VoltiusApp/admin-dashboard
+cd admin-dashboard
+cp .env.example .env    # fill in the values, see configuration.md
+docker compose up -d
+```
+
+Compose builds the image from the checkout and publishes the dashboard on port 3001. The variables are explained in [Configuration](configuration.md).
+
+## Network access
+
+Compose publishes port 3001 on every interface of the host. Docker adds its own firewall rules for published ports, so `ufw` rules may not block it. Test from outside your network that the port doesn't answer.
+
+### Bind the port to localhost
+
+The override file `docker-compose.loopback-only.yml` publishes the port on `127.0.0.1` only. You then reach the dashboard through an SSH tunnel or `tailscale serve`:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.loopback-only.yml up -d
+```
+
+Pass both files every time you run `docker compose up`. Without the second one, the port is open on every interface again. The file uses `!override`, which needs Docker Compose 2.24.4 or newer.
+
+To open a tunnel from your computer:
+
+```bash
+ssh -L 3001:127.0.0.1:3001 user@your-host
+```
+
+Then open `http://localhost:3001/admin/login`.
+
+### HTTPS
+
+If a reverse proxy or `tailscale serve` puts HTTPS in front of the dashboard, set `COOKIE_SECURE=true`. This doesn't make it safe to expose the dashboard to the internet.
+
+## Updating
+
+```bash
+git pull
+docker compose up -d --build
+```
+
+If you use the localhost override, add both `-f` flags here too.
+
+Update the server first. With an older server the dashboard still runs, but pages that need newer endpoints only show a note.
+
+## Voltius production
+
+The hosted Voltius service runs the dashboard from a checkout of this repository in `/home/ubuntu/fourretout/voltius-admin-dashboard`. Its variables are in `.env.prod` in that folder, which is ignored by Git and has mode 600. The port is bound to `127.0.0.1`, so access goes through an SSH or Tailscale tunnel.
+
+```bash
+cd /home/ubuntu/fourretout/voltius-admin-dashboard
+git pull
+docker compose -p voltius-admin-dashboard --env-file .env.prod \
+  -f docker-compose.yml -f docker-compose.loopback-only.yml up -d --build
+```
+
+Every push to `main` also builds an image for amd64 and arm64 and pushes it to `ghcr.io/voltiusapp/voltius-admin-dashboard`. The Compose files don't use that image, and it can't be pulled without signing in to the registry.
+
+## Troubleshooting
+
+| What you see | Likely cause |
+|---|---|
+| "Login is not configured" | `ADMIN_SECRET` is empty in the dashboard's environment. |
+| "Invalid email or password" with the right password | The address is missing from `ADMIN_EMAILS`, or `ADMIN_PASSWORD` is empty in the dashboard's environment. |
+| The login page comes back without an error | `COOKIE_SECURE=true` while you use plain HTTP. |
+| "API returned 401" | `ADMIN_SECRET` differs between dashboard and server. |
+| "API returned 503" | The server has no `ADMIN_SECRET`. |
+| "Network error: fetch failed" | The dashboard can't reach `ADMIN_API_URL`. |
+| Revenue figures are missing on a server with billing | The server's `/v1/meta` didn't answer within three seconds, so the dashboard treats it as self-hosted. Reload the page. |
+
+On Overview and Users, 401 and 503 appear below the title "Could not reach the Voltius server", even though the server did answer.
+
+`docker compose logs admin-dashboard` shows the dashboard's own errors.
