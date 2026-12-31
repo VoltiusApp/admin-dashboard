@@ -138,6 +138,8 @@ export function HomeDashboard({
   const blobBytes = data.total_blob_gb * 1024 ** 3;
   const money = (cents: number | undefined) =>
     cents === undefined ? "—" : formatMoney(cents, billingCurrency);
+  const balance = billingMetrics?.balance_this_month;
+  const balanceMoney = (cents: number) => formatMoney(cents, balance?.currency || billingCurrency);
 
   return (
     <Page width="max-w-7xl">
@@ -233,7 +235,7 @@ export function HomeDashboard({
           <StatCard
             label="Revenue this month"
             value={money(billingMetrics?.revenue_this_month_cents)}
-            sub="paid orders since the 1st"
+            sub="paid by customers, tax included"
             tone="emerald"
           />
           <StatCard
@@ -256,6 +258,27 @@ export function HomeDashboard({
                 ? `monthly · annual ${formatMoney(billingMetrics.mrr_annual_cents, billingCurrency)} normalised`
                 : undefined
             }
+          />
+        </div>
+      )}
+
+      {!selfHosted && balance && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <StatCard
+            label="Net this month"
+            value={balanceMoney(balance.net_cents)}
+            sub={`left of ${balanceMoney(balance.collected_cents)} collected${
+              balance.other_cents ? ` · ${balanceMoney(balance.other_cents)} adjustments` : ""
+            }`}
+            tone="emerald"
+          />
+          <StatCard label="Tax withheld" value={balanceMoney(balance.tax_cents)} sub="VAT and sales tax, paid by Stripe" />
+          <StatCard label="Stripe fees" value={balanceMoney(balance.fees_cents)} sub="payments, conversion, disputes" />
+          <StatCard
+            label="Refunds and disputes"
+            value={balanceMoney(balance.refunds_cents)}
+            sub="returned this month"
+            tone={balance.refunds_cents > 0 ? "amber" : "neutral"}
           />
         </div>
       )}

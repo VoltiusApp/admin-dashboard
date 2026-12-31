@@ -141,6 +141,18 @@ export interface BillingMetrics {
   failed_payments_30d: number;
   recent_orders: BillingRecentOrder[];
   currency: string;
+  /** Null when Stripe failed, absent on servers that predate it. */
+  balance_this_month?: BalanceBreakdown | null;
+}
+
+export interface BalanceBreakdown {
+  collected_cents: number;
+  tax_cents: number;
+  fees_cents: number;
+  refunds_cents: number;
+  other_cents: number;
+  net_cents: number;
+  currency: string;
 }
 
 export interface BillingSummaryResponse {
