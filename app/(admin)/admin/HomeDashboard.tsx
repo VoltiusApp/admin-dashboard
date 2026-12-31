@@ -18,8 +18,8 @@ import { ArrowUpRight, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import {
   adminApi,
-  type LsRecentOrder,
-  type LsSummaryResponse,
+  type BillingRecentOrder,
+  type BillingSummaryResponse,
   type OverviewResponse,
 } from "@/app/lib/admin-client";
 import { useMeta } from "@/app/lib/use-meta";
@@ -71,21 +71,21 @@ export function HomeDashboard({
     refetchInterval: 60_000,
   });
 
-  const ls = useQuery({
-    queryKey: ["ls-summary"],
-    queryFn: () => adminApi.lemonsqueezy.summary(),
+  const billingQ = useQuery({
+    queryKey: ["billing-summary"],
+    queryFn: () => adminApi.billing.summary(),
     refetchInterval: 60_000,
     enabled: !selfHosted,
   });
 
-  const refreshLs = useMutation({
-    mutationFn: () => adminApi.lemonsqueezy.summary({ refresh: true }),
+  const refreshBilling = useMutation({
+    mutationFn: () => adminApi.billing.summary({ refresh: true }),
     onSuccess: (data) => {
-      qc.setQueryData(["ls-summary"], data);
-      if (data.last_error) toast.error(`LS refresh: ${data.last_error}`);
-      else toast.success("Lemon Squeezy data refreshed");
+      qc.setQueryData(["billing-summary"], data);
+      if (data.last_error) toast.error(`Stripe refresh: ${data.last_error}`);
+      else toast.success("Stripe data refreshed");
     },
-    onError: () => toast.error("LS refresh failed"),
+    onError: () => toast.error("Stripe refresh failed"),
   });
 
   const data = overview.data;
@@ -97,9 +97,9 @@ export function HomeDashboard({
     );
   }
 
-  const lsData = ls.data;
-  const lsMetrics = lsData?.metrics ?? null;
-  const lsCurrency = lsMetrics?.currency ?? "USD";
+  const billingData = billingQ.data;
+  const billingMetrics = billingData?.metrics ?? null;
+  const billingCurrency = billingMetrics?.currency ?? "USD";
 
   // Build merged signups-vs-churn series for the chart.
   const series = data.signups_series.map((s, i) => ({
@@ -137,7 +137,7 @@ export function HomeDashboard({
 
   const blobBytes = data.total_blob_gb * 1024 ** 3;
   const money = (cents: number | undefined) =>
-    cents === undefined ? "—" : formatMoney(cents, lsCurrency);
+    cents === undefined ? "—" : formatMoney(cents, billingCurrency);
 
   return (
     <Page width="max-w-7xl">
@@ -148,17 +148,17 @@ export function HomeDashboard({
           <>
             {selfHosted
               ? "Activity from the local database, self-hosted mode."
-              : "Revenue live from Lemon Squeezy, activity from the local database."}
+              : "Revenue live from Stripe, activity from the local database."}
             {overview.isFetching && <span className="ml-2 text-zinc-600">syncing…</span>}
           </>
         }
         actions={
           !selfHosted && (
-            <LsRefreshControl
-              ls={lsData ?? null}
-              fetchedAt={ls.dataUpdatedAt}
-              refreshing={refreshLs.isPending}
-              onRefresh={() => refreshLs.mutate()}
+            <BillingRefreshControl
+              billing={billingData ?? null}
+              fetchedAt={billingQ.dataUpdatedAt}
+              refreshing={refreshBilling.isPending}
+              onRefresh={() => refreshBilling.mutate()}
             />
           )
         }
@@ -178,13 +178,13 @@ export function HomeDashboard({
           <>
             <StatCard
               label="MRR"
-              value={money(lsMetrics?.mrr_cents)}
+              value={money(billingMetrics?.mrr_cents)}
               sub={
-                lsMetrics
-                  ? `${formatMoney(lsMetrics.mrr_cents * 12, lsCurrency)} ARR`
-                  : ls.isLoading
+                billingMetrics
+                  ? `${formatMoney(billingMetrics.mrr_cents * 12, billingCurrency)} ARR`
+                  : billingQ.isLoading
                     ? "loading…"
-                    : lsData?.last_error
+                    : billingData?.last_error
                       ? "error, see refresh"
                       : "no data yet"
               }
@@ -192,10 +192,10 @@ export function HomeDashboard({
             />
             <StatCard
               label="Paying subscribers"
-              value={lsMetrics?.paying_count ?? "—"}
+              value={billingMetrics?.paying_count ?? "—"}
               sub={
-                lsMetrics
-                  ? `${lsMetrics.on_trial_count} on trial · ${lsMetrics.past_due_count} past due`
+                billingMetrics
+                  ? `${billingMetrics.on_trial_count} on trial · ${billingMetrics.past_due_count} past due`
                   : undefined
               }
               tone="cyan"
@@ -227,33 +227,33 @@ export function HomeDashboard({
         )}
       </div>
 
-      {/* Lemon Squeezy: revenue, failures, refunds, mix */}
+      {/* Stripe: revenue, failures, refunds, mix */}
       {!selfHosted && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <StatCard
             label="Revenue this month"
-            value={money(lsMetrics?.revenue_this_month_cents)}
+            value={money(billingMetrics?.revenue_this_month_cents)}
             sub="paid orders since the 1st"
             tone="emerald"
           />
           <StatCard
             label="Failed payments · 30d"
-            value={lsMetrics?.failed_payments_30d ?? "—"}
+            value={billingMetrics?.failed_payments_30d ?? "—"}
             sub="failed subscription invoices"
-            tone={lsMetrics && lsMetrics.failed_payments_30d > 0 ? "red" : "neutral"}
+            tone={billingMetrics && billingMetrics.failed_payments_30d > 0 ? "red" : "neutral"}
           />
           <StatCard
             label="Refunds · 30d"
-            value={money(lsMetrics?.refunds_30d_cents)}
+            value={money(billingMetrics?.refunds_30d_cents)}
             sub="refunded amount"
-            tone={lsMetrics && lsMetrics.refunds_30d_cents > 0 ? "amber" : "neutral"}
+            tone={billingMetrics && billingMetrics.refunds_30d_cents > 0 ? "amber" : "neutral"}
           />
           <StatCard
             label="MRR split"
-            value={money(lsMetrics?.mrr_monthly_cents)}
+            value={money(billingMetrics?.mrr_monthly_cents)}
             sub={
-              lsMetrics
-                ? `monthly · annual ${formatMoney(lsMetrics.mrr_annual_cents, lsCurrency)} normalised`
+              billingMetrics
+                ? `monthly · annual ${formatMoney(billingMetrics.mrr_annual_cents, billingCurrency)} normalised`
                 : undefined
             }
           />
@@ -325,21 +325,21 @@ export function HomeDashboard({
       <div className={`grid grid-cols-1 ${selfHosted ? "lg:grid-cols-2" : "lg:grid-cols-3"} gap-6`}>
         {!selfHosted && (
           <Section title="subscription health">
-            {!lsMetrics ? (
-              <EmptyState>{lsData?.last_error ?? "Loading from Lemon Squeezy…"}</EmptyState>
+            {!billingMetrics ? (
+              <EmptyState>{billingData?.last_error ?? "Loading from Stripe…"}</EmptyState>
             ) : (
               <ul className="divide-y divide-line text-sm">
-                <MetricRow label="Active" value={lsMetrics.paying_count.toLocaleString()} />
-                <MetricRow label="On trial" value={lsMetrics.on_trial_count.toLocaleString()} />
+                <MetricRow label="Active" value={billingMetrics.paying_count.toLocaleString()} />
+                <MetricRow label="On trial" value={billingMetrics.on_trial_count.toLocaleString()} />
                 <MetricRow
                   label="Past due"
-                  value={lsMetrics.past_due_count.toLocaleString()}
-                  tone={lsMetrics.past_due_count > 0 ? "red" : undefined}
+                  value={billingMetrics.past_due_count.toLocaleString()}
+                  tone={billingMetrics.past_due_count > 0 ? "red" : undefined}
                 />
                 <MetricRow
                   label="Cancelled, active until period end"
-                  value={lsMetrics.cancelled_active_count.toLocaleString()}
-                  tone={lsMetrics.cancelled_active_count > 0 ? "amber" : undefined}
+                  value={billingMetrics.cancelled_active_count.toLocaleString()}
+                  tone={billingMetrics.cancelled_active_count > 0 ? "amber" : undefined}
                 />
               </ul>
             )}
@@ -405,22 +405,22 @@ export function HomeDashboard({
           flush
           right={
             <Link
-              href="https://app.lemonsqueezy.com/orders"
+              href="https://dashboard.stripe.com/payments"
               target="_blank"
               rel="noreferrer"
               className={`${MUTED_LINK_CLASS} inline-flex items-center gap-1`}
             >
-              Lemon Squeezy <ArrowUpRight className="size-3.5" aria-hidden />
+              Stripe <ArrowUpRight className="size-3.5" aria-hidden />
             </Link>
           }
         >
-          {!lsMetrics ? (
-            <EmptyState>{lsData?.last_error ?? "Loading…"}</EmptyState>
-          ) : lsMetrics.recent_orders.length === 0 ? (
+          {!billingMetrics ? (
+            <EmptyState>{billingData?.last_error ?? "Loading…"}</EmptyState>
+          ) : billingMetrics.recent_orders.length === 0 ? (
             <EmptyState>No orders yet.</EmptyState>
           ) : (
             <ul className="divide-y divide-line text-sm">
-              {lsMetrics.recent_orders.map((o) => (
+              {billingMetrics.recent_orders.map((o) => (
                 <OrderRow key={o.id} order={o} />
               ))}
             </ul>
@@ -587,20 +587,20 @@ function Legend({ color, label }: { color: string; label: string }) {
   );
 }
 
-function LsRefreshControl({
-  ls,
+function BillingRefreshControl({
+  billing,
   fetchedAt,
   refreshing,
   onRefresh,
 }: {
-  ls: LsSummaryResponse | null;
+  billing: BillingSummaryResponse | null;
   /** When the dashboard last fetched the summary (React Query's dataUpdatedAt). */
   fetchedAt: number;
   refreshing: boolean;
   onRefresh: () => void;
 }) {
-  const refreshedAt = ls?.refreshed_at;
-  const busy = refreshing || ls?.refreshing;
+  const refreshedAt = billing?.refreshed_at;
+  const busy = refreshing || billing?.refreshing;
   // Both measured against the fetch, not the render clock: the label and the
   // stale flag agree, and a render stays pure.
   const fresh = refreshedAt
@@ -612,7 +612,7 @@ function LsRefreshControl({
   return (
     <>
       <span className="text-xs text-zinc-500">
-        Lemon Squeezy <span className={stale ? "text-amber-300" : "text-zinc-300"}>{fresh}</span>
+        Stripe <span className={stale ? "text-amber-300" : "text-zinc-300"}>{fresh}</span>
       </span>
       <button type="button" onClick={onRefresh} disabled={!!busy} className={buttonClass("secondary", "sm")}>
         <RefreshCw className={`size-3.5 ${busy ? "animate-spin" : ""}`} aria-hidden />
@@ -630,7 +630,7 @@ const ORDER_TONE: Record<string, Tone> = {
   cancelled: "neutral",
 };
 
-function OrderRow({ order }: { order: LsRecentOrder }) {
+function OrderRow({ order }: { order: BillingRecentOrder }) {
   const status = order.refunded ? "refunded" : order.status;
   return (
     <li className="px-5 py-3 flex items-center justify-between gap-3">

@@ -114,7 +114,7 @@ const SETTINGS: { label: string; read: (m: ServerMeta) => { on?: boolean; text: 
     label: "Billing",
     read: (m) => ({
       on: m.billing_enabled,
-      text: m.billing_enabled ? "Paid plans through Lemon Squeezy." : "No billing; every account gets the top plan.",
+      text: m.billing_enabled ? "Paid plans through Stripe." : "No billing; every account gets the top plan.",
     }),
   },
 ];

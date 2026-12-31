@@ -20,6 +20,7 @@ import { TwoFactorClear } from "@/app/components/TwoFactorClear";
 import { StatusDot } from "./StatusDot";
 import { ArrowUpRight } from "lucide-react";
 import {
+  formatDate,
   formatDateTime,
   graceRemaining,
   DEFAULT_GRACE_DAYS,
@@ -297,20 +298,32 @@ export function UserPanel({ id }: { id: string }) {
             />
           </Fact>
           <Fact label="Signed up">{formatDateTime(user.created_at)}</Fact>
-          <Fact label="LS customer">
-            {user.ls_customer_id ? (
-              <a
-                href={`https://app.lemonsqueezy.com/customers/${user.ls_customer_id}`}
-                target="_blank"
-                rel="noreferrer"
-                className={`${LINK_CLASS} font-mono`}
-              >
-                {user.ls_customer_id.slice(0, 12)}…
-              </a>
+          <Fact label="Billing customer">
+            {user.billing_customer_id ? (
+              user.stripe_dashboard_url ? (
+                <a
+                  href={user.stripe_dashboard_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={`${LINK_CLASS} font-mono`}
+                >
+                  {user.billing_customer_id.slice(0, 12)}…
+                </a>
+              ) : (
+                <span className="font-mono">{user.billing_customer_id.slice(0, 12)}…</span>
+              )
             ) : (
               <span className="text-zinc-600">—</span>
             )}
           </Fact>
+          <Fact label="Provider">
+            {user.billing_provider ?? <span className="text-zinc-600">—</span>}
+          </Fact>
+          {user.billing_scheduled_tier && user.billing_scheduled_at && (
+            <Fact label="Scheduled">
+              {user.billing_scheduled_tier} on {formatDate(user.billing_scheduled_at)}
+            </Fact>
+          )}
         </div>
 
         {/* Ban / unban */}

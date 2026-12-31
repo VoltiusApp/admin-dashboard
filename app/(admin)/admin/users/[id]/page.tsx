@@ -60,8 +60,12 @@ interface UserDetail {
   banned_at: string | null;
   admin_notes: string | null;
   discount_pct: number | null;
-  ls_customer_id: string | null;
-  ls_subscription_id: string | null;
+  billing_customer_id: string | null;
+  billing_subscription_id: string | null;
+  billing_provider: string | null;
+  billing_scheduled_tier?: string | null;
+  billing_scheduled_at?: string | null;
+  stripe_dashboard_url: string | null;
   admin_override: boolean;
   created_at: string;
   seat_count: number | null;
@@ -284,18 +288,36 @@ export default async function UserDetailPage({
             />
           </div>
 
-          {user.ls_customer_id && (
-            <p className="text-sm">
-              <span className="text-zinc-500 mr-2">Lemon Squeezy customer</span>
-              <a
-                href={`https://app.lemonsqueezy.com/customers/${user.ls_customer_id}`}
-                target="_blank"
-                rel="noreferrer"
-                className={`${LINK_CLASS} font-mono text-xs inline-flex items-center gap-1`}
-              >
-                {user.ls_customer_id}
-                <ArrowUpRight className="size-3.5" aria-hidden />
-              </a>
+          {user.billing_customer_id && (
+            <p className="text-sm flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span>
+                <span className="text-zinc-500 mr-2">Billing customer</span>
+                {user.stripe_dashboard_url ? (
+                  <a
+                    href={user.stripe_dashboard_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={`${LINK_CLASS} font-mono text-xs inline-flex items-center gap-1`}
+                  >
+                    {user.billing_customer_id}
+                    <ArrowUpRight className="size-3.5" aria-hidden />
+                  </a>
+                ) : (
+                  <span className="font-mono text-xs">{user.billing_customer_id}</span>
+                )}
+              </span>
+              {user.billing_provider && (
+                <span>
+                  <span className="text-zinc-500 mr-2">Provider</span>
+                  {user.billing_provider}
+                </span>
+              )}
+              {user.billing_scheduled_tier && user.billing_scheduled_at && (
+                <span>
+                  <span className="text-zinc-500 mr-2">Scheduled</span>
+                  {user.billing_scheduled_tier} on {formatDate(user.billing_scheduled_at)}
+                </span>
+              )}
             </p>
           )}
 
@@ -326,7 +348,7 @@ export default async function UserDetailPage({
               Staff account: left out of the promo funnel figures. Grants no rights.
             </Check>
             <Check name="admin_override" value="true" defaultChecked={user.admin_override} warn>
-              Admin override: Lemon Squeezy webhooks can&apos;t change this tier
+              Admin override: billing webhooks can&apos;t change this tier
             </Check>
           </div>
 
