@@ -9,6 +9,7 @@ The dashboard reads environment variables only. Docker Compose takes them from `
 | `ADMIN_EMAILS` | yes | Comma-separated list of the email addresses that may sign in. |
 | `ADMIN_PASSWORD` | yes | One password shared by all of these addresses. |
 | `COOKIE_SECURE` | no | Set it to `true` if you open the dashboard over HTTPS. The default is `false`. With `true` over plain HTTP, the browser drops the cookie and you can't sign in. |
+| `DASHBOARD_TAG` | no | Tag of the image Compose runs. The default is `latest`, see [Updating](deployment.md#updating). |
 
 Restart the dashboard after changing a value. With Compose, run the same `docker compose … up -d` command you started it with, including any `-f` flags. Leaving out the [localhost override](deployment.md#bind-the-port-to-localhost) opens the port on every interface.
 

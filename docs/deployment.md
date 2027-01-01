@@ -11,7 +11,7 @@ cp .env.example .env    # fill in the values, see configuration.md
 docker compose up -d
 ```
 
-Compose builds the image from the checkout and publishes the dashboard on port 3001. The variables are explained in [Configuration](configuration.md).
+Compose downloads the image, for amd64 or arm64, and publishes the dashboard on port 3001. The variables are explained in [Configuration](configuration.md).
 
 ## Network access
 
@@ -42,11 +42,20 @@ If a reverse proxy or `tailscale serve` puts HTTPS in front of the dashboard, se
 ## Updating
 
 ```bash
+docker compose pull
+docker compose up -d
+```
+
+If you use the localhost override, add both `-f` flags to both commands.
+
+`latest` is the newest build of `main`. To stay on one build, set `DASHBOARD_TAG` in `.env` to its tag, `sha-` and the first seven characters of the commit, for example `DASHBOARD_TAG=sha-9154b04`.
+
+If you have your own changes, build the image from your checkout instead:
+
+```bash
 git pull
 docker compose up -d --build
 ```
-
-If you use the localhost override, add both `-f` flags here too.
 
 Update the server first. With an older server the dashboard still runs, but pages that need newer endpoints only show a note.
 
@@ -61,7 +70,7 @@ docker compose -p voltius-admin-dashboard --env-file .env.prod \
   -f docker-compose.yml -f docker-compose.loopback-only.yml up -d --build
 ```
 
-Every push to `main` also builds an image for amd64 and arm64 and pushes it to `ghcr.io/voltiusapp/voltius-admin-dashboard`. The Compose files don't use that image, and it can't be pulled without signing in to the registry.
+This builds the image on the host. Every push to `main` also builds one for amd64 and arm64 and pushes it to `ghcr.io/voltiusapp/voltius-admin-dashboard`, which is what `docker compose pull` downloads.
 
 ## Troubleshooting
 

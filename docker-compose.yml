@@ -1,5 +1,6 @@
 services:
   admin-dashboard:
+    image: ghcr.io/voltiusapp/voltius-admin-dashboard:${DASHBOARD_TAG:-latest}
     build: .
     restart: unless-stopped
     ports:
