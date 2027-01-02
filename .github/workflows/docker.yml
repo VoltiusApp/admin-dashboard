@@ -117,14 +117,17 @@ jobs:
 
       # sha-<short> is the tag to deploy from: `latest` is mutable and two
       # overlapping pushes race on it, so the older build can win.
+      # A run started by hand gets branch-<name> instead: a rebuild would replace the sha- tag a
+      # release was made from, and a branch named `stable` would replace that release.
       - name: Extract metadata
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
-            type=ref,event=branch
-            type=sha,format=short
+            type=ref,event=branch,enable=${{ github.event_name == 'push' }}
+            type=ref,event=branch,prefix=branch-,enable=${{ github.event_name == 'workflow_dispatch' }}
+            type=sha,format=short,enable=${{ github.event_name == 'push' }}
             type=raw,value=latest,enable={{is_default_branch}}
 
       - name: Create manifest list and push

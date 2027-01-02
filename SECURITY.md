@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Fixes land on `main`. The dashboard is meant to run privately, behind Tailscale or an SSH tunnel, so please check that you run the newest version before you report something.
+Fixes land on `main` and in the `latest` Docker image built from it. The `stable` image gets them with the next release. The dashboard is meant to run privately, behind Tailscale or an SSH tunnel, so please check that you run the newest version before you report something.
 
 ## Reporting a vulnerability
 
@@ -10,7 +10,7 @@ Please don't open a public issue, pull request or discussion for a security prob
 
 A useful report includes:
 
-- the page or action that is affected and the commit you run
+- the page or action that is affected and the commit or image tag you run
 - whether the problem needs access to the private network or works from outside
 - steps to reproduce it, or a proof of concept
 - what an attacker could do with it

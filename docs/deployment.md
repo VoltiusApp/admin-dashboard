@@ -48,8 +48,6 @@ docker compose up -d
 
 If you use the localhost override, add both `-f` flags to both commands.
 
-`latest` is the newest build of `main`. To stay on one build, set `DASHBOARD_TAG` in `.env` to its tag, `sha-` and the first seven characters of the commit, for example `DASHBOARD_TAG=sha-9154b04`.
-
 If you have your own changes, build the image from your checkout instead:
 
 ```bash
@@ -58,6 +56,23 @@ docker compose up -d --build
 ```
 
 Update the server first. With an older server the dashboard still runs, but pages that need newer endpoints only show a note.
+
+### Choosing a version
+
+`DASHBOARD_TAG` in `.env` picks the image:
+
+| Tag | Meaning |
+|---|---|
+| `latest` | The newest build of `main`. Moves on every change. The default. |
+| `stable` | The newest release. |
+| `<version>` | One release, such as `0.2.0`. Never changes. |
+| `sha-<short>` | One exact build, named after the first seven characters of its commit, such as `sha-9154b04`. Never changes. |
+
+`stable` exists from the first release on. If `docker compose pull` says that the tag wasn't found, check the spelling and don't run `up`, because that would build your checkout and give it that name.
+
+The [releases](https://github.com/VoltiusApp/admin-dashboard/releases) list what changed. With `stable`, security fixes reach you with the next release.
+
+Before you go from `latest` to `stable`, make sure the newest release isn't older than what you run. The dashboard stores nothing, so you can go back to an older version at any time.
 
 ## Voltius production
 
@@ -70,7 +85,7 @@ docker compose -p voltius-admin-dashboard --env-file .env.prod \
   -f docker-compose.yml -f docker-compose.loopback-only.yml up -d --build
 ```
 
-This builds the image on the host. Every push to `main` also builds one for amd64 and arm64 and pushes it to `ghcr.io/voltiusapp/voltius-admin-dashboard`, which is what `docker compose pull` downloads.
+This builds the image on the host. Every push to `main` also builds one for amd64 and arm64 and pushes it to `ghcr.io/voltiusapp/voltius-admin-dashboard` as `latest`.
 
 ## Troubleshooting
 
