@@ -22,7 +22,7 @@ pnpm lint
 pnpm build
 ```
 
-Pull requests run checks on GitHub as well. The workflows are in `.github/workflows`.
+Pull requests run checks on GitHub as well. The workflows are in `.github/workflows`. How a version is published is described in [Releasing a version](releasing.md).
 
 ## Where things are
 

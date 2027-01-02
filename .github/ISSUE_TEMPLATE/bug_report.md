@@ -19,8 +19,8 @@ What happens, in a sentence or two.
 What you expected to happen instead.
 
 ## Environment
-* **Dashboard commit:** [e.g. 1a2b3c4]
-* **Server version or image tag:** [e.g. sha-1a2b3c4]
+* **Dashboard version or image tag:** [e.g. 0.2.0 or sha-1a2b3c4]
+* **Server version or image tag:** [e.g. 0.2.0 or sha-1a2b3c4]
 * **Browser:** [e.g. Firefox 140]
 
 ## Logs or screenshots

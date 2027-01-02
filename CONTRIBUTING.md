@@ -5,7 +5,7 @@ Bug fixes and improvements are welcome. Everyone taking part in this project is 
 ## Reporting issues
 
 - Search existing issues before opening a new one.
-- Say which page is affected, which commit you run and how to reproduce the problem.
+- Say which page is affected, which commit or image tag you run and how to reproduce the problem.
 - For security vulnerabilities, **do not open a public issue**. See [SECURITY.md](SECURITY.md) for how to report them.
 
 ## Development setup
